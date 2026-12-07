@@ -4,8 +4,8 @@
 -- 职责：提取选中对象轮廓 → 写 ContourDocument JSON → 启动 WPF 宿主 → 托管管道。
 -- 用法：由宏 RapidDraft-RapidDraft.mcr 的 fileIn 调用；也可在 Max 监听器直接 fileIn。
 --
--- v3：剪影提取改为纯 MAXScript（数组 + findItem，不用 dotNet 泛型字典），
---     规避 MAXScript 对泛型/链式调用/if 表达式的解析问题。
+-- v4：剪影提取用 .NET Dictionary 做 O(1) 边计数（修复复杂网格 O(n²) 卡死）；
+--     其余保持保守 MAXScript 写法。
 -- =====================================================================
 
 global RapidDraftHost
@@ -37,9 +37,9 @@ fn silhouetteEdges obj viewName = (
     local nf = getNumFaces m
     if nf == 0 do ( free m; return #() )
 
-    local edgeKeys = #()
-    local edgeTotal = #()
-    local edgeFront = #()
+    -- 用 .NET Dictionary 做 O(1) 边计数（.NET Framework 原生类型，与 .NET 8 Bridge.dll 无关）
+    local total = dotNetObject "System.Collections.Generic.Dictionary`2[System.String,System.Int32]"
+    local front = dotNetObject "System.Collections.Generic.Dictionary`2[System.String,System.Int32]"
 
     for f = 1 to nf do (
         local verts = getFace m f
@@ -62,25 +62,21 @@ fn silhouetteEdges obj viewName = (
             if a > b do ( lo = b; hi = a )
             local key = (lo as string) + "_" + (hi as string)
 
-            local idx = findItem edgeKeys key
-            if idx == 0 do (
-                append edgeKeys key
-                append edgeTotal 0
-                append edgeFront 0
-                idx = edgeKeys.count
-            )
-            edgeTotal[idx] = edgeTotal[idx] + 1
+            if total.ContainsKey key then ( total.Item[key] = total.Item[key] + 1 ) else ( total.Add key 1 )
             if fFront do (
-                edgeFront[idx] = edgeFront[idx] + 1
+                if front.ContainsKey key then ( front.Item[key] = front.Item[key] + 1 ) else ( front.Add key 1 )
             )
         )
     )
 
-    for idx = 1 to edgeKeys.count do (
-        local t = edgeTotal[idx]
-        local fc = edgeFront[idx]
+    local en = total.Keys.GetEnumerator()
+    while en.MoveNext() do (
+        local key = en.Current
+        local t = total.Item[key]
+        local fc = 0
+        if front.ContainsKey key do ( fc = front.Item[key] )
         if t == 1 or (t == 2 and fc == 1) do (
-            local parts = filterString edgeKeys[idx] "_"
+            local parts = filterString key "_"
             local vi1 = parts[1] as integer
             local vi2 = parts[2] as integer
             local q1 = project2D (getVert m vi1) viewName
