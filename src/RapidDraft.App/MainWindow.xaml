@@ -34,6 +34,7 @@
                 <Button x:Name="ExportButton" Content="导出…" Padding="8,2" Click="ExportButton_Click"/>
                 <Button x:Name="FrameButton" Content="图框" Padding="8,2" Click="FrameButton_Click"/>
                 <Button Content="标注文字…" Padding="8,2" Click="DimensionText_Click"/>
+                <Button Content="标注样式…" Click="DimensionStyle_Click"/>
                 <Button Content="标注字号…" Padding="8,2" Click="DimensionTextSize_Click"/>
                 <ToggleButton x:Name="AvoidOverlapToggle" Content="自动避让" Padding="8,2" IsChecked="True" Click="AvoidOverlap_Click"/>
                 <Button Content="整理标注" Padding="8,2" Click="ArrangeDimensionText_Click"/>

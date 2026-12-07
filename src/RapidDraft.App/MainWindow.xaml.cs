@@ -31,7 +31,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Canvas.SetAppearance(AppConfiguration.ReadJson<AppearanceSettings>("appearance.json"));
         _dimensionStyle = AppConfiguration.ReadJson<DimensionStyle>("dimension-style.json");
-        if (!DimensionStyle.IsValidTextSize(_dimensionStyle.DefaultTextSize)) _dimensionStyle.DefaultTextSize = 140f;
+        if (!_dimensionStyle.IsValid()) _dimensionStyle = new DimensionStyle();
         Canvas.SetDimensionStyle(_dimensionStyle);
         _layers = LayerLibrary.Load();
         LayerCombo.ItemsSource = _layers;
@@ -315,7 +315,7 @@ public partial class MainWindow : Window
         {
             return;
         }
-        var file = new ProjectFile { Source = _document, Scene = Canvas.Scene };
+        var file = new ProjectFile { Source = _document, Scene = Canvas.Scene, DimensionStyle = _dimensionStyle };
         File.WriteAllText(dialog.FileName, ProjectSerializer.Serialize(file));
         StatusText.Text = "已保存：" + dialog.FileName;
     }
@@ -335,6 +335,7 @@ public partial class MainWindow : Window
         {
             var file = ProjectSerializer.Deserialize(File.ReadAllText(dialog.FileName));
             _document = file.Source;
+            if (file.DimensionStyle?.IsValid() == true) { _dimensionStyle = file.DimensionStyle; Canvas.SetDimensionStyle(_dimensionStyle); AvoidOverlapToggle.IsChecked = _dimensionStyle.AvoidTextOverlap; }
             Canvas.SetScene(file.Scene);
             Canvas.SetModel(RenderModel.From(file.Source));
             Canvas.FitToView();
@@ -420,6 +421,20 @@ public partial class MainWindow : Window
             "实测值：" + Canvas.GetMeasuredDimensionText(dimension) + "\n输入 <> 可保留实测值，例如：舞台宽度 <>；留空恢复自动数值。") { Owner = this };
         if (dialog.ShowDialog() == true && Canvas.SetDimensionText(dimension, dialog.Value))
             StatusText.Text = "已修改标注文字（测量值不变）。" + CollisionWarning();
+    }
+
+    private void DimensionStyle_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new DrawingStyleDialog(_dimensionStyle) { Owner=this };
+        if(dialog.ShowDialog()!=true)return;
+        _dimensionStyle=dialog.StyleValue;
+        Canvas.SetDimensionStyle(_dimensionStyle);
+        AvoidOverlapToggle.IsChecked=_dimensionStyle.AvoidTextOverlap;
+        if(dialog.ApplyTextHeight)Canvas.ResizeDimensions(_dimensionStyle.DefaultTextSize,false);
+        if(_dimensionStyle.AvoidTextOverlap)Canvas.ArrangeDimensionText();
+        try {AppConfiguration.WriteJson("dimension-style.json",_dimensionStyle);}
+        catch(Exception ex){MessageBox.Show("保存默认样式失败："+ex.Message);}
+        StatusText.Text="已更新当前图纸标注样式；保存工程可保留设置。";
     }
 
     private void DimensionTextSize_Click(object sender, RoutedEventArgs e)
@@ -575,8 +590,15 @@ public partial class MainWindow : Window
             var dto = ExportSceneDto.From(model, Canvas.Scene.Clone(), _dimensionStyle, _layers);
             string format = Path.GetExtension(dialog.FileName).TrimStart('.').ToLowerInvariant();
             string path = dialog.FileName;
+            PdfExportOptions? options=null;
+            if(format=="pdf")
+            {
+                var settings=new PdfExportDialog(dto){Owner=this};
+                if(settings.ShowDialog()!=true)return;
+                options=settings.Options;
+            }
             StatusText.Text = "正在导出…";
-            await Task.Run(() => ExportService.Export(dto, format, path));
+            await Task.Run(() => ExportService.Export(dto, format, path,options));
             StatusText.Text = $"已导出：{dialog.FileName}";
         }
         catch (Exception ex)

@@ -1,5 +1,6 @@
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Document;
+using RapidDraft.Core.Dimension;
 
 namespace RapidDraft.Core.Serialization;
 
@@ -9,4 +10,5 @@ public sealed class ProjectFile
     public ContourDocument Source { get; set; } = new ContourDocument();
 
     public CanvasScene Scene { get; set; } = new CanvasScene();
+    public DimensionStyle? DimensionStyle { get; set; }
 }

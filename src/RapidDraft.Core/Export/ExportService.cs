@@ -2,12 +2,12 @@ namespace RapidDraft.Core.Export;
 
 public static class ExportService
 {
-    public static void Export(ExportSceneDto dto, string format, string path)
+    public static void Export(ExportSceneDto dto, string format, string path, PdfExportOptions? pdfOptions = null)
     {
         switch (format.ToLowerInvariant())
         {
             case "svg":
-                File.WriteAllText(path, SvgRenderer.Render(dto));
+                WriteAtomically(path, stage=>File.WriteAllText(stage,SvgRenderer.Render(dto)));
                 break;
             case "dxf":
                 WriteDxf(dto, path);
@@ -16,10 +16,7 @@ public static class ExportService
                 ExportDwg(dto, path);
                 break;
             case "pdf":
-                using (FileStream fs = File.Create(path))
-                {
-                    PdfRenderer.Render(dto, fs);
-                }
+                WriteAtomically(path,stage=>{using var output=File.Create(stage);PdfRenderer.Render(dto,output,pdfOptions);});
                 break;
             default:
                 throw new NotSupportedException($"不支持的导出格式：{format}");
@@ -27,14 +24,17 @@ public static class ExportService
     }
 
     // Stage beside the destination so a failed serializer cannot truncate a previous drawing.
-    private static void WriteDxf(ExportSceneDto dto, string path)
+    private static void WriteDxf(ExportSceneDto dto, string path) =>
+        WriteAtomically(path,stage=>{using var output=File.Create(stage);DxfRenderer.Write(dto,output);});
+
+    private static void WriteAtomically(string path,Action<string> write)
     {
         string target = Path.GetFullPath(path);
         string directory = Path.GetDirectoryName(target)!;
-        string stage = Path.Combine(directory, ".RapidDraft_" + Guid.NewGuid().ToString("N") + ".dxf");
+        string stage = Path.Combine(directory, ".RapidDraft_" + Guid.NewGuid().ToString("N") + Path.GetExtension(target));
         try
         {
-            using (var output = File.Create(stage)) DxfRenderer.Write(dto, output);
+            write(stage);
             if (File.Exists(target)) File.Replace(stage, target, null);
             else File.Move(stage, target);
         }

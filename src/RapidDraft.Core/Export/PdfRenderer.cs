@@ -11,13 +11,22 @@ public static class PdfRenderer
 {
     private const float PointsPerMm = 72f / 25.4f;
 
-    public static void Render(ExportSceneDto dto, Stream output)
+    public static void Render(ExportSceneDto dto, Stream output, PdfExportOptions? options=null)
     {
-        var layout = PdfPageLayout.Fit(dto);
-        var b = layout.Bounds;
-        float modelToPaper = layout.Scale;
-        using var document = SKDocument.CreatePdf(output);
-        SKCanvas canvas = document.BeginPage(layout.WidthMm * PointsPerMm, layout.HeightMm * PointsPerMm);
+        options??=new PdfExportOptions();
+        var pages=options.OnePagePerFrame && dto.Frames.Count>0
+            ? dto.Frames.Select(frame=>PdfPageLayout.Fit(dto,options,frame.Bounds)).ToList()
+            : new List<PdfPageLayout>{PdfPageLayout.Fit(dto,options)};
+        using var document=SKDocument.CreatePdf(output);
+        foreach(var page in pages)RenderPage(dto,document,page,options.OnePagePerFrame&&dto.Frames.Count>0);
+        document.Close();
+    }
+
+    private static void RenderPage(ExportSceneDto dto,SKDocument document,PdfPageLayout layout,bool clipToFrame)
+    {
+        var b=layout.Bounds;
+        float modelToPaper=layout.Scale;
+        SKCanvas canvas=document.BeginPage(layout.WidthMm*PointsPerMm,layout.HeightMm*PointsPerMm);
         try
         {
             canvas.Clear(SKColors.White);
@@ -25,6 +34,7 @@ public static class PdfRenderer
             canvas.Translate(layout.OffsetX * PointsPerMm, layout.OffsetY * PointsPerMm);
             canvas.Scale(PointsPerMm * modelToPaper, -PointsPerMm * modelToPaper);
             canvas.Translate(-b.Left, -b.Bottom);
+            if(clipToFrame){float pad=0.5f/modelToPaper;canvas.ClipRect(new SKRect(b.Left-pad,b.Top-pad,b.Right+pad,b.Bottom+pad));}
 
             foreach (ColorPlanTriangle t in dto.ColorPlans)
             {
@@ -138,7 +148,6 @@ public static class PdfRenderer
         {
             document.EndPage();
         }
-        document.Close();
     }
 
     private static void DrawDimension(SKCanvas canvas, DimensionGeometry d, float modelToPaper)
