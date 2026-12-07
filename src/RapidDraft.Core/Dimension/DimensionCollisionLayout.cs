@@ -11,7 +11,7 @@ public static class DimensionCollisionLayout
 {
     public sealed record Result(Dictionary<DimensionItem, PointF?> Changes, int Unresolved);
 
-    public static RectangleF LabelBounds(PointF position, float rotation, string text, float size, float gap = 0.15f)
+    public static RectangleF LabelBounds(PointF position, float rotation, string text, float size, float gap = 0.1f)
     {
         // Full-em width per Unicode scalar is intentionally conservative for Latin/CJK.
         int count = Math.Max(1, text.Length);
@@ -22,7 +22,7 @@ public static class DimensionCollisionLayout
         return RectangleF.FromLTRB(position.X - x, position.Y - y, position.X + x, position.Y + y);
     }
 
-    public static RectangleF LabelBounds(DimensionGeometry geometry, float gap = 0.15f) =>
+    public static RectangleF LabelBounds(DimensionGeometry geometry, float gap = 0.1f) =>
         LabelBounds(geometry.TextPosition, geometry.TextRotation, geometry.Text, geometry.TextSize, gap);
 
     public static bool HitText(DimensionGeometry geometry, PointF point, float tolerance)
@@ -97,7 +97,6 @@ public static class DimensionCollisionLayout
             labels.Add(LabelBounds(placed));
             lines.AddRange(placed.Lines.Skip(original.Lines.Count));
         }
-        // Recheck every final target because an unplaceable later label may still collide.
         return new Result(changes, unresolved);
 
         bool Fits(DimensionGeometry candidate, DimensionGeometry original)
@@ -135,7 +134,7 @@ public static class DimensionCollisionLayout
         for (int row = 1; row <= 12; row++)
         {
             yield return new PointF(normal.X * step * row, normal.Y * step * row);
-            for (int side = 1; side <= 3; side++)
+            for (int side = 1; side <= 6; side++)
             {
                 float along = side * Math.Max(step, geometry.TextSize * Math.Max(1, geometry.Text.Length) / 2f);
                 yield return new PointF(normal.X * step * row + tangent.X * along, normal.Y * step * row + tangent.Y * along);

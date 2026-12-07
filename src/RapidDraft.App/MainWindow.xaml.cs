@@ -309,6 +309,9 @@ public partial class MainWindow : Window
         }
     }
 
+    private string CollisionWarning() => Canvas.LastUnresolvedDimensions > 0
+        ? $" 仍有 {Canvas.LastUnresolvedDimensions} 条未能自动避让。" : "";
+
     private void AvoidOverlap_Click(object sender, RoutedEventArgs e)
     {
         _dimensionStyle.AvoidTextOverlap = AvoidOverlapToggle.IsChecked == true;
@@ -351,7 +354,7 @@ public partial class MainWindow : Window
         var dialog = new TextInputDialog("编辑标注文字", dimension.UserText ?? "",
             "实测值：" + Canvas.GetMeasuredDimensionText(dimension) + "\n输入 <> 可保留实测值，例如：舞台宽度 <>；留空恢复自动数值。") { Owner = this };
         if (dialog.ShowDialog() == true && Canvas.SetDimensionText(dimension, dialog.Value))
-            StatusText.Text = "已修改标注文字（测量值不变）。";
+            StatusText.Text = "已修改标注文字（测量值不变）。" + CollisionWarning();
     }
 
     private void DimensionTextSize_Click(object sender, RoutedEventArgs e)
@@ -369,7 +372,7 @@ public partial class MainWindow : Window
         else
         {
             int count = Canvas.ResizeDimensions(dialog.TextSize, selectedOnly: dialog.Scope == 1);
-            StatusText.Text = count > 0 ? $"已调整 {count} 条标注的字高。" : "没有需要调整的标注。";
+            StatusText.Text = count > 0 ? $"已调整 {count} 条标注的字高。" + CollisionWarning() : "没有需要调整的标注。";
         }
     }
 
@@ -383,7 +386,7 @@ public partial class MainWindow : Window
         var dialog = new AutoDimensionDialog(_dimensionStyle.DefaultTextSize, Canvas.SelectedIds.Count > 0) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         int count = Canvas.AutoDimensionContent(dialog.Options, dialog.SelectedOnly);
-        StatusText.Text = count > 0 ? $"已生成 {count} 条自动标注（替换旧自动标注）。" : "没有符合条件的尺寸，保留原有标注。";
+        StatusText.Text = count > 0 ? $"已生成 {count} 条自动标注（替换旧自动标注）。" + CollisionWarning() : "没有符合条件的尺寸，保留原有标注。";
     }
 
     private void GeometryCheckButton_Click(object sender, RoutedEventArgs e)

@@ -174,6 +174,7 @@ public class ContourCanvas : Grid
 
     public int ResizeDimensions(float size, bool selectedOnly)
     {
+        LastUnresolvedDimensions = 0;
         if (!DimensionStyle.IsValidTextSize(size)) throw new ArgumentOutOfRangeException(nameof(size));
         var targets = _scene.Dimensions.Where(d => (!selectedOnly || _selectedItems.Contains(d.Id)) && d.TextSize != size).ToList();
         if (targets.Count == 0) return 0;
@@ -192,6 +193,7 @@ public class ContourCanvas : Grid
 
     public bool SetDimensionText(DimensionItem dimension, string? text)
     {
+        LastUnresolvedDimensions = 0;
         if (!_scene.Dimensions.Contains(dimension)) return false;
         string? normalized = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         if (dimension.UserText == normalized) return false;
@@ -211,10 +213,12 @@ public class ContourCanvas : Grid
 
     public event Action<DimensionItem>? DimensionTextEditRequested;
     public event Action<string>? DimensionLayoutStatus;
+    public int LastUnresolvedDimensions { get; private set; }
 
     private void ApplyCollisionPlan(IEnumerable<DimensionItem> targets)
     {
         var plan = DimensionCollisionLayout.Plan(_scene.Dimensions, targets, _dimensionStyle);
+        LastUnresolvedDimensions = plan.Unresolved;
         foreach (var change in plan.Changes) change.Key.TextDisplacement = change.Value;
         if (plan.Unresolved > 0) DimensionLayoutStatus?.Invoke($"仍有 {plan.Unresolved} 条标注未能自动避让，可手动移动文字。");
     }
@@ -645,6 +649,7 @@ public class ContourCanvas : Grid
         SKColor dimColor = ParseColor(_appearance.Dimension, new SKColor(61, 139, 255));
         foreach (DimensionItem item in _scene.Dimensions)
         {
+            if (ReferenceEquals(item, _moveDimensionText)) continue;
             DimensionGeometry g = DimensionGeometry.Compute(item, _dimensionStyle);
             DrawDimensionGeometry(canvas, g, _selectedItems.Contains(item.Id) ? SelectionColor : dimColor);
         }
@@ -860,6 +865,7 @@ public class ContourCanvas : Grid
     /// <summary>对当前内容所有轮廓生成自动标注链（顶部水平 + 右侧垂直）。</summary>
     public int AutoDimensionContent(AutoDimensionOptions options, bool selectedOnly)
     {
+        LastUnresolvedDimensions = 0;
         if (_model == null || _model.Polylines.Count == 0) return 0;
         if (selectedOnly && _selection.Count == 0) return 0;
         var dims = _model.Polylines.Where(p => !p.HiddenLine && p.Points.Count >= 2 && (!selectedOnly || _selection.Contains(p.ObjectId)))
