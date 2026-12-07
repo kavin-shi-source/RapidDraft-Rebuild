@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using System.Windows;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
@@ -10,6 +11,10 @@ namespace RapidDraft.App;
 public partial class App : Application
 {
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions();
+
+    private static Mutex? _singleInstanceMutex;
+    private static EventWaitHandle? _reloadEvent;
+    private static string? _meshPath;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -34,20 +39,29 @@ public partial class App : Application
         // 原始网格入口：RapidDraft.App --mesh <网格文件>（Max 侧 dump 网格，C# 提取剪影）
         if (e.Args.Length >= 2 && e.Args[0] == "--mesh")
         {
+            _meshPath = e.Args[1];
+            _singleInstanceMutex = new Mutex(true, "RapidDraft.App.SingleInstance", out bool createdNew);
+            if (!createdNew)
+            {
+                // 已有实例在运行：通知它刷新，然后本实例退出（避免窗口累积）
+                try
+                {
+                    EventWaitHandle? existing = EventWaitHandle.OpenExisting("RapidDraft.App.Reload");
+                    existing.Set();
+                }
+                catch
+                {
+                }
+                Shutdown(0);
+                return;
+            }
+            _reloadEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "RapidDraft.App.Reload");
+
             var meshWindow = new MainWindow();
             MainWindow = meshWindow;
             meshWindow.Show();
-            try
-            {
-                var objs = RawMeshReader.Read(e.Args[1]);
-                var doc = SilhouetteExtractor.BuildDocument(objs);
-                meshWindow.LoadDocument(doc, "3ds Max 网格");
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("网格加载失败：" + ex.Message, "RapidDraft",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
+            LoadMesh(meshWindow, e.Args[1]);
+            ThreadPool.QueueUserWorkItem(_ => ReloadWatcher());
             return;
         }
 
@@ -81,6 +95,48 @@ public partial class App : Application
             {
                 window.ConnectBridge(e.Args[i + 1]);
             }
+        }
+    }
+
+    private static void LoadMesh(MainWindow window, string path)
+    {
+        try
+        {
+            var objs = RawMeshReader.Read(path);
+            var doc = SilhouetteExtractor.BuildDocument(objs);
+            window.LoadDocument(doc, "3ds Max 网格");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("网格加载失败：" + ex.Message, "RapidDraft",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static void ReloadWatcher()
+    {
+        while (_reloadEvent != null)
+        {
+            try
+            {
+                _reloadEvent.WaitOne();
+            }
+            catch
+            {
+                break;
+            }
+            if (_meshPath == null)
+            {
+                continue;
+            }
+            Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                if (Application.Current.MainWindow is MainWindow w)
+                {
+                    LoadMesh(w, _meshPath);
+                    w.Activate();
+                }
+            });
         }
     }
 
