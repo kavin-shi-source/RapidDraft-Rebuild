@@ -1,0 +1,488 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using RapidDraft.Core.Rendering;
+using RapidDraft.Core.Settings;
+using SkiaSharp;
+using SkiaSharp.Views.Desktop;
+using SkiaSharp.Views.WPF;
+using DrawingPoint = System.Drawing.PointF;
+using DrawingRect = System.Drawing.RectangleF;
+
+namespace RapidDraft.App;
+
+/// <summary>
+/// 核心画布：一个可命中测试的 Grid 内嵌 SKElement（SkiaSharp GL 表面）。
+/// 把 RenderModel 渲染成 SKPath，支持缩放/平移/适配视图、点选/框选、网格。
+/// 坐标系：模型 Y 轴向上（CAD 约定），屏幕 Y 向下，视口矩阵做 Y 翻转。
+/// </summary>
+public class ContourCanvas : Grid
+{
+    private static readonly SKColor BackgroundColor = new SKColor(27, 27, 30);
+    private static readonly SKColor SelectionColor = new SKColor(98, 149, 255);
+    private static readonly SKColor SelectionFill = new SKColor(98, 149, 255, 40);
+
+    private readonly SKElement _sk;
+    private RenderModel? _model;
+    private readonly List<SKPath> _paths = new();
+    private readonly List<bool> _hidden = new();
+    private readonly List<bool> _closed = new();
+    private readonly List<string> _ids = new();
+    private DrawingRect _bounds = DrawingRect.Empty;
+
+    private float _zoom = 1f;
+    private float _panX;
+    private float _panY;
+    private bool _gridVisible;
+    private AppearanceSettings _appearance = new();
+    private readonly HashSet<string> _selection = new();
+    private readonly SKPathEffect _dashEffect;
+
+    private bool _panning;
+    private System.Windows.Point _lastMouse;
+    private bool _boxSelecting;
+    private System.Windows.Point _boxStart;
+
+    public ContourCanvas()
+    {
+        Background = new SolidColorBrush(Color.FromRgb(27, 27, 30));
+        Focusable = true;
+        _dashEffect = SKPathEffect.CreateDash(new float[] { 4f, 3f }, 0f);
+
+        _sk = new SKElement
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        _sk.PaintSurface += OnPaintSurface;
+        Children.Add(_sk);
+    }
+
+    public void SetAppearance(AppearanceSettings appearance)
+    {
+        _appearance = appearance;
+        _sk.InvalidateVisual();
+    }
+
+    public void SetModel(RenderModel model)
+    {
+        _model = model;
+        _bounds = model.Bounds;
+        _selection.Clear();
+        RebuildPaths();
+        _sk.InvalidateVisual();
+    }
+
+    public void SetGridVisible(bool visible)
+    {
+        _gridVisible = visible;
+        _sk.InvalidateVisual();
+    }
+
+    public void FitToView()
+    {
+        if (_bounds.IsEmpty || _bounds.Width <= 0 || _bounds.Height <= 0)
+        {
+            return;
+        }
+        float viewW = (float)ActualWidth;
+        float viewH = (float)ActualHeight;
+        if (viewW <= 0 || viewH <= 0)
+        {
+            return;
+        }
+        float zx = viewW / _bounds.Width;
+        float zy = viewH / _bounds.Height;
+        _zoom = Math.Min(zx, zy) * 0.9f;
+        float cx = _bounds.Left + _bounds.Width / 2f;
+        float cy = _bounds.Top + _bounds.Height / 2f;
+        _panX = viewW / 2f - cx * _zoom;
+        _panY = viewH / 2f + cy * _zoom;
+        _sk.InvalidateVisual();
+    }
+
+    // ---------- 坐标变换 ----------
+
+    private SKPoint ModelToScreen(DrawingPoint p) => new SKPoint(_panX + p.X * _zoom, _panY - p.Y * _zoom);
+
+    private DrawingPoint ScreenToModel(System.Windows.Point s) => new DrawingPoint(
+        ((float)s.X - _panX) / _zoom,
+        (_panY - (float)s.Y) / _zoom);
+
+    private SKMatrix ViewMatrix() => SKMatrix.CreateScaleTranslation(_zoom, -_zoom, _panX, _panY);
+
+    // ---------- 渲染 ----------
+
+    private void OnPaintSurface(object? sender, SKPaintSurfaceEventArgs e)
+    {
+        SKCanvas canvas = e.Surface.Canvas;
+        canvas.Clear(BackgroundColor);
+
+        canvas.Save();
+        canvas.SetMatrix(ViewMatrix());
+        DrawGrid(canvas);
+        DrawPaths(canvas);
+        canvas.Restore();
+
+        if (_boxSelecting)
+        {
+            DrawRubberBand(canvas);
+        }
+    }
+
+    private void RebuildPaths()
+    {
+        foreach (SKPath p in _paths)
+        {
+            p.Dispose();
+        }
+        _paths.Clear();
+        _hidden.Clear();
+        _closed.Clear();
+        _ids.Clear();
+
+        if (_model == null)
+        {
+            return;
+        }
+
+        foreach (RenderPolyline rp in _model.Polylines)
+        {
+            var path = new SKPath();
+            for (int i = 0; i < rp.Points.Count; i++)
+            {
+                DrawingPoint p = rp.Points[i];
+                if (i == 0)
+                {
+                    path.MoveTo(p.X, p.Y);
+                }
+                else
+                {
+                    path.LineTo(p.X, p.Y);
+                }
+            }
+            if (rp.Closed && rp.Points.Count > 2)
+            {
+                path.Close();
+            }
+            _paths.Add(path);
+            _hidden.Add(rp.HiddenLine);
+            _closed.Add(rp.Closed);
+            _ids.Add(rp.ObjectId);
+        }
+    }
+
+    private void DrawGrid(SKCanvas canvas)
+    {
+        if (!_gridVisible || _bounds.IsEmpty)
+        {
+            return;
+        }
+        float spacing = NiceSpacing(50f / _zoom);
+        using var paint = new SKPaint
+        {
+            Color = ParseColor(_appearance.Grid, new SKColor(42, 42, 42)),
+            StrokeWidth = 1f / _zoom,
+            IsAntialias = false
+        };
+        for (float x = MathF.Floor(_bounds.Left / spacing) * spacing; x <= _bounds.Right; x += spacing)
+        {
+            canvas.DrawLine(x, _bounds.Top, x, _bounds.Bottom, paint);
+        }
+        for (float y = MathF.Floor(_bounds.Top / spacing) * spacing; y <= _bounds.Bottom; y += spacing)
+        {
+            canvas.DrawLine(_bounds.Left, y, _bounds.Right, y, paint);
+        }
+    }
+
+    private void DrawPaths(SKCanvas canvas)
+    {
+        if (_model == null)
+        {
+            return;
+        }
+
+        using var solid = new SKPaint
+        {
+            Style = SKPaintStyle.Stroke,
+            Color = ParseColor(_appearance.Outline, SKColors.White),
+            StrokeWidth = 1f / _zoom,
+            IsAntialias = true,
+            StrokeJoin = SKStrokeJoin.Round
+        };
+        using var hidden = new SKPaint
+        {
+            Style = SKPaintStyle.Stroke,
+            Color = ParseColor(_appearance.HiddenLine, new SKColor(138, 138, 138)),
+            StrokeWidth = 1f / _zoom,
+            IsAntialias = true,
+            StrokeJoin = SKStrokeJoin.Round,
+            PathEffect = _dashEffect
+        };
+        using var selStroke = new SKPaint
+        {
+            Style = SKPaintStyle.Stroke,
+            Color = SelectionColor,
+            StrokeWidth = 2.5f / _zoom,
+            IsAntialias = true,
+            StrokeJoin = SKStrokeJoin.Round
+        };
+        using var selFill = new SKPaint
+        {
+            Style = SKPaintStyle.Fill,
+            Color = SelectionFill
+        };
+
+        for (int i = 0; i < _paths.Count; i++)
+        {
+            bool selected = _selection.Contains(_ids[i]);
+            SKPaint stroke = _hidden[i] ? hidden : solid;
+            canvas.DrawPath(_paths[i], stroke);
+            if (selected)
+            {
+                if (_closed[i] && !_hidden[i])
+                {
+                    canvas.DrawPath(_paths[i], selFill);
+                }
+                canvas.DrawPath(_paths[i], selStroke);
+            }
+        }
+    }
+
+    private void DrawRubberBand(SKCanvas canvas)
+    {
+        float left = (float)Math.Min(_boxStart.X, _lastMouse.X);
+        float top = (float)Math.Min(_boxStart.Y, _lastMouse.Y);
+        float right = (float)Math.Max(_boxStart.X, _lastMouse.X);
+        float bottom = (float)Math.Max(_boxStart.Y, _lastMouse.Y);
+        using var paint = new SKPaint
+        {
+            Style = SKPaintStyle.Stroke,
+            Color = SelectionColor,
+            StrokeWidth = 1f,
+            IsAntialias = true
+        };
+        canvas.DrawRect(left, top, right - left, bottom - top, paint);
+    }
+
+    // ---------- 交互 ----------
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        System.Windows.Point pos = e.GetPosition(this);
+        DrawingPoint before = ScreenToModel(pos);
+        float factor = e.Delta > 0 ? 1.15f : 1f / 1.15f;
+        _zoom = Math.Clamp(_zoom * factor, 1e-6f, 1e6f);
+        _panX = (float)pos.X - before.X * _zoom;
+        _panY = (float)pos.Y + before.Y * _zoom;
+        _sk.InvalidateVisual();
+    }
+
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e);
+        Focus();
+        if (e.ChangedButton == MouseButton.Right || e.ChangedButton == MouseButton.Middle)
+        {
+            _panning = true;
+            _lastMouse = e.GetPosition(this);
+            CaptureMouse();
+        }
+        else if (e.ChangedButton == MouseButton.Left)
+        {
+            _boxSelecting = true;
+            _boxStart = e.GetPosition(this);
+            _lastMouse = _boxStart;
+            CaptureMouse();
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        System.Windows.Point pos = e.GetPosition(this);
+        if (_panning)
+        {
+            _panX += (float)(pos.X - _lastMouse.X);
+            _panY += (float)(pos.Y - _lastMouse.Y);
+            _lastMouse = pos;
+            _sk.InvalidateVisual();
+        }
+        else if (_boxSelecting)
+        {
+            _lastMouse = pos;
+            _sk.InvalidateVisual();
+        }
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (_panning && (e.ChangedButton == MouseButton.Right || e.ChangedButton == MouseButton.Middle))
+        {
+            _panning = false;
+            ReleaseMouseCapture();
+        }
+        else if (_boxSelecting && e.ChangedButton == MouseButton.Left)
+        {
+            _boxSelecting = false;
+            ReleaseMouseCapture();
+            System.Windows.Point pos = e.GetPosition(this);
+            double travel = Math.Abs(pos.X - _boxStart.X) + Math.Abs(pos.Y - _boxStart.Y);
+            bool additive = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+            if (travel < 4)
+            {
+                SelectAt(pos, additive);
+            }
+            else
+            {
+                BoxSelect(_boxStart, pos, additive);
+            }
+            _sk.InvalidateVisual();
+        }
+    }
+
+    private void SelectAt(System.Windows.Point screen, bool additive)
+    {
+        DrawingPoint m = ScreenToModel(screen);
+        float threshold = 6f / _zoom;
+        int best = -1;
+        float bestDist = float.MaxValue;
+        if (_model != null)
+        {
+            for (int i = 0; i < _model.Polylines.Count; i++)
+            {
+                float d = DistanceToPolyline(m, _model.Polylines[i].Points);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = i;
+                }
+            }
+        }
+
+        string? id = best >= 0 && bestDist <= threshold ? _ids[best] : null;
+        if (!additive)
+        {
+            _selection.Clear();
+        }
+        if (id != null)
+        {
+            if (!_selection.Add(id))
+            {
+                _selection.Remove(id);
+            }
+        }
+    }
+
+    private void BoxSelect(System.Windows.Point a, System.Windows.Point b, bool additive)
+    {
+        DrawingPoint ma = ScreenToModel(a);
+        DrawingPoint mb = ScreenToModel(b);
+        float minX = Math.Min(ma.X, mb.X);
+        float maxX = Math.Max(ma.X, mb.X);
+        float minY = Math.Min(ma.Y, mb.Y);
+        float maxY = Math.Max(ma.Y, mb.Y);
+
+        if (!additive)
+        {
+            _selection.Clear();
+        }
+        if (_model != null)
+        {
+            for (int i = 0; i < _model.Polylines.Count; i++)
+            {
+                DrawingRect bbox = PolyBounds(_model.Polylines[i].Points);
+                if (bbox.Left <= maxX && bbox.Right >= minX && bbox.Top <= maxY && bbox.Bottom >= minY)
+                {
+                    _selection.Add(_model.Polylines[i].ObjectId);
+                }
+            }
+        }
+    }
+
+    // ---------- 几何辅助 ----------
+
+    private static DrawingRect PolyBounds(IReadOnlyList<DrawingPoint> points)
+    {
+        float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+        foreach (DrawingPoint p in points)
+        {
+            minX = Math.Min(minX, p.X);
+            minY = Math.Min(minY, p.Y);
+            maxX = Math.Max(maxX, p.X);
+            maxY = Math.Max(maxY, p.Y);
+        }
+        return DrawingRect.FromLTRB(minX, minY, maxX, maxY);
+    }
+
+    private static float DistanceToPolyline(DrawingPoint m, IReadOnlyList<DrawingPoint> points)
+    {
+        float best = float.MaxValue;
+        for (int i = 0; i < points.Count; i++)
+        {
+            DrawingPoint a = points[i];
+            DrawingPoint b = points[(i + 1) % points.Count];
+            float d = DistanceToSegment(m, a, b);
+            if (d < best)
+            {
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    private static float DistanceToSegment(DrawingPoint p, DrawingPoint a, DrawingPoint b)
+    {
+        float abx = b.X - a.X;
+        float aby = b.Y - a.Y;
+        float len2 = abx * abx + aby * aby;
+        if (len2 <= 1e-12f)
+        {
+            return Distance(p, a);
+        }
+        float t = Math.Clamp(((p.X - a.X) * abx + (p.Y - a.Y) * aby) / len2, 0f, 1f);
+        return Distance(p, new DrawingPoint(a.X + t * abx, a.Y + t * aby));
+    }
+
+    private static float Distance(DrawingPoint a, DrawingPoint b)
+    {
+        float dx = a.X - b.X;
+        float dy = a.Y - b.Y;
+        return MathF.Sqrt(dx * dx + dy * dy);
+    }
+
+    private static float NiceSpacing(float v)
+    {
+        if (v <= 0)
+        {
+            return 100f;
+        }
+        float pow = MathF.Pow(10f, MathF.Floor(MathF.Log10(v)));
+        float m = v / pow;
+        float nice = m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10;
+        return nice * pow;
+    }
+
+    private static SKColor ParseColor(string hex, SKColor fallback)
+    {
+        try
+        {
+            string h = (hex ?? "").Trim().TrimStart('#');
+            if (h.Length == 6)
+            {
+                byte r = Convert.ToByte(h.Substring(0, 2), 16);
+                byte g = Convert.ToByte(h.Substring(2, 2), 16);
+                byte b = Convert.ToByte(h.Substring(4, 2), 16);
+                return new SKColor(r, g, b);
+            }
+        }
+        catch
+        {
+            // 非法颜色回退默认。
+        }
+        return fallback;
+    }
+}
