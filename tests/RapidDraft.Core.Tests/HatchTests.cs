@@ -135,4 +135,22 @@ public class HatchTests
         var segments = hatch.Segments(1f);
         Assert.NotEmpty(segments);
     }
+
+    [Fact]
+    public void Parse_RealPatFiles_AllSucceed()
+    {
+        string dir = Path.Combine(AppContext.BaseDirectory, "fixtures", "pat");
+        Assert.True(Directory.Exists(dir));
+        string[] files = Directory.GetFiles(dir)
+            .Where(f => f.EndsWith(".PAT", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        Assert.NotEmpty(files);
+        foreach (string file in files)
+        {
+            string text = PatHatchPatterns.ReadFile(file);
+            var patterns = PatHatchPatterns.Parse(text);
+            Assert.NotEmpty(patterns);
+            Assert.All(patterns, p => Assert.True(p.Lines.Count > 0, $"{Path.GetFileName(file)} 的图案 {p.Name} 无线族"));
+        }
+    }
 }
