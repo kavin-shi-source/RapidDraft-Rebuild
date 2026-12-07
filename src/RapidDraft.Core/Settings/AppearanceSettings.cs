@@ -5,11 +5,11 @@ public sealed class AppearanceSettings
 {
     public string Interface { get; set; } = "#6F6F6F";
 
-    public string Outline { get; set; } = "#1E1E1E";
+    public string Outline { get; set; } = "#FFFFFF";
 
     public string HiddenLine { get; set; } = "#8A8A8A";
 
-    public string Grid { get; set; } = "#D9D9D9";
+    public string Grid { get; set; } = "#2A2A2A";
 
     public string Dimension { get; set; } = "#3D8BFF";
 

@@ -37,7 +37,7 @@ public class AppConfigurationTests : IDisposable
     public void Read_WhenMissing_ReturnsDefaults()
     {
         var read = AppConfiguration.ReadJson<AppearanceSettings>("appearance.json");
-        Assert.Equal("#1E1E1E", read.Outline);
+        Assert.Equal("#FFFFFF", read.Outline);
     }
 
     [Fact]

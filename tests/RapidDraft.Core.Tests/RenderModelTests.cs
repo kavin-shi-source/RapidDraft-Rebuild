@@ -53,7 +53,8 @@ public class RenderModelTests
         };
 
         var model = RenderModel.From(doc);
-        Assert.Equal(new RectangleF(-20, -10, 120, 60), model.Bounds);
+        // 视图排版把顶视图左上角对齐到 (0,0)
+        Assert.Equal(new RectangleF(0, 0, 120, 60), model.Bounds);
     }
 
     [Fact]
