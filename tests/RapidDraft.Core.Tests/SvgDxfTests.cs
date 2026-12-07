@@ -4,6 +4,7 @@ using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
+using RapidDraft.Core.Hatch;
 using RapidDraft.Core.Rendering;
 using Xunit;
 
@@ -92,5 +93,26 @@ public class SvgDxfTests
         string dxf = DxfRenderer.Render(dto);
         Assert.Contains("前台", dxf);
         Assert.Contains("工艺说明", dxf);
+    }
+
+    [Fact]
+    public void Hatch_IsExportedAsLines()
+    {
+        var doc = JsonSerializer.Deserialize<ContourDocument>(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "sample-scene.json")))!;
+        var scene = new CanvasScene();
+        scene.Hatches.Add(new HatchItem
+        {
+            Region = new List<PointF> { new PointF(0, 0), new PointF(100, 0), new PointF(100, 100), new PointF(0, 100) },
+            Pattern = PatHatchPatterns.Cross(10f),
+            Scale = 1f
+        });
+        var dto = ExportSceneDto.From(RenderModel.From(doc), scene);
+
+        string dxf = DxfRenderer.Render(dto);
+        Assert.Contains("\nLINE\n", dxf);
+
+        string svg = SvgRenderer.Render(dto);
+        Assert.Contains("<line", svg);
     }
 }

@@ -4,6 +4,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
+using RapidDraft.Core.Geometry;
+using RapidDraft.Core.Hatch;
 using RapidDraft.Core.Rendering;
 using RapidDraft.Core.Settings;
 using SkiaSharp;
@@ -19,7 +21,8 @@ public enum CanvasTool
     Select,
     Dimension,
     Text,
-    Leader
+    Leader,
+    Hatch
 }
 
 /// <summary>
@@ -168,6 +171,7 @@ public class ContourCanvas : Grid
         DrawTexts(canvas);
         DrawLeaders(canvas);
         DrawLeaderPreview(canvas);
+        DrawHatches(canvas);
         canvas.Restore();
 
         if (_boxSelecting && _tool == CanvasTool.Select)
@@ -384,6 +388,48 @@ public class ContourCanvas : Grid
         }
     }
 
+    private void HandleHatchClick(System.Windows.Point screen)
+    {
+        DrawingPoint model = ScreenToModel(screen);
+        if (_model == null)
+        {
+            return;
+        }
+        foreach (RenderPolyline rp in _model.Polylines)
+        {
+            if (rp.Closed && rp.Points.Count >= 3 && Polygon.Contains(rp.Points, model))
+            {
+                _scene.Hatches.Add(new HatchItem
+                {
+                    Id = "hatch-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                    Region = new List<DrawingPoint>(rp.Points),
+                    Pattern = PatHatchPatterns.Cross(100f),
+                    Scale = 1f
+                });
+                _sk.InvalidateVisual();
+                return;
+            }
+        }
+    }
+
+    private void DrawHatches(SKCanvas canvas)
+    {
+        using var line = new SKPaint
+        {
+            Style = SKPaintStyle.Stroke,
+            Color = new SKColor(150, 150, 150),
+            StrokeWidth = 1f / _zoom,
+            IsAntialias = true
+        };
+        foreach (HatchItem h in _scene.Hatches)
+        {
+            foreach (HatchSegment s in h.Segments(1f))
+            {
+                canvas.DrawLine(s.A.X, s.A.Y, s.B.X, s.B.Y, line);
+            }
+        }
+    }
+
     private void DrawLeaderPreview(SKCanvas canvas)
     {
         if (_tool != CanvasTool.Leader || _leaderStart == null)
@@ -494,6 +540,11 @@ public class ContourCanvas : Grid
         if (_tool == CanvasTool.Leader)
         {
             HandleLeaderClick(e.GetPosition(this));
+            return;
+        }
+        if (_tool == CanvasTool.Hatch)
+        {
+            HandleHatchClick(e.GetPosition(this));
             return;
         }
 

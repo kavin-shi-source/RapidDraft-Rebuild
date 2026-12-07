@@ -1,6 +1,7 @@
 using System.Drawing;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
+using RapidDraft.Core.Hatch;
 using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Export;
@@ -23,6 +24,8 @@ public sealed class ExportSceneDto
     public List<TextItem> Texts { get; } = new List<TextItem>();
 
     public List<LeaderItem> Leaders { get; } = new List<LeaderItem>();
+
+    public List<HatchItem> Hatches { get; } = new List<HatchItem>();
 
     public RectangleF Bounds { get; set; }
 
@@ -56,6 +59,10 @@ public sealed class ExportSceneDto
             foreach (LeaderItem l in scene.Leaders)
             {
                 dto.Leaders.Add(l);
+            }
+            foreach (HatchItem h in scene.Hatches)
+            {
+                dto.Hatches.Add(h);
             }
         }
         return dto;

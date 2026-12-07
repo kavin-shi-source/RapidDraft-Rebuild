@@ -1,6 +1,7 @@
 using SkiaSharp;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
+using RapidDraft.Core.Hatch;
 
 namespace RapidDraft.Core.Export;
 
@@ -54,6 +55,21 @@ public static class PdfRenderer
                 canvas.DrawLine(l.Start.X, l.Start.Y, l.End.X, l.End.Y, thin);
                 canvas.DrawPath(ArrowPath(l.Start, LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), fill);
                 DrawText(canvas, l.End.X, l.End.Y, l.TextSize, l.Text, 0f);
+            }
+
+            using var hatchLine = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = new SKColor(128, 128, 128),
+                StrokeWidth = 0.05f,
+                IsAntialias = true
+            };
+            foreach (HatchItem h in dto.Hatches)
+            {
+                foreach (HatchSegment s in h.Segments(1f))
+                {
+                    canvas.DrawLine(s.A.X, s.A.Y, s.B.X, s.B.Y, hatchLine);
+                }
             }
         }
         finally

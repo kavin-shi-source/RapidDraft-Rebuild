@@ -1,4 +1,5 @@
 using RapidDraft.Core.Dimension;
+using RapidDraft.Core.Hatch;
 
 namespace RapidDraft.Core.Annotation;
 
@@ -10,4 +11,6 @@ public sealed class CanvasScene
     public List<TextItem> Texts { get; } = new List<TextItem>();
 
     public List<LeaderItem> Leaders { get; } = new List<LeaderItem>();
+
+    public List<HatchItem> Hatches { get; } = new List<HatchItem>();
 }

@@ -69,12 +69,14 @@ public partial class MainWindow : Window
         DimensionTool.IsChecked = tool == CanvasTool.Dimension;
         TextTool.IsChecked = tool == CanvasTool.Text;
         LeaderTool.IsChecked = tool == CanvasTool.Leader;
+        HatchTool.IsChecked = tool == CanvasTool.Hatch;
         Canvas.SetTool(tool);
         StatusText.Text = tool switch
         {
             CanvasTool.Dimension => "标注：点两个测量点，再点一次放置尺寸线。",
             CanvasTool.Text => "文本：点击放置位置，输入文字。",
             CanvasTool.Leader => "引线：点起点（指向对象），再点文字位置。",
+            CanvasTool.Hatch => "填充：点击一个闭合轮廓内部，用十字图案填充。",
             _ => "选择：点击/框选轮廓，右键平移，滚轮缩放。"
         };
     }

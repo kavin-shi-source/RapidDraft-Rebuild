@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
+using RapidDraft.Core.Hatch;
 
 namespace RapidDraft.Core.Export;
 
@@ -77,6 +78,17 @@ public static class SvgRenderer
             sb.Append("  </g>\n");
             sb.Append(Text(l.End, 0f, l.Text, l.TextSize, minX, maxY));
         }
+
+        // 填充：线族图案 → 线段（Solid 图案本阶段跳过）
+        sb.Append("  <g fill=\"none\" stroke=\"#808080\">\n");
+        foreach (HatchItem h in dto.Hatches)
+        {
+            foreach (HatchSegment s in h.Segments(1f))
+            {
+                sb.Append(Line(s.A, s.B, minX, maxY));
+            }
+        }
+        sb.Append("  </g>\n");
 
         sb.Append("</svg>\n");
         return sb.ToString();

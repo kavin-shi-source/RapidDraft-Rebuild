@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
+using RapidDraft.Core.Hatch;
 
 namespace RapidDraft.Core.Export;
 
@@ -52,6 +53,14 @@ public static class DxfRenderer
             AppendLineEntity(sb, l.Start, l.End);
             AppendSolidEntity(sb, DimensionGeometry.FilledArrow(l.Start, LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)));
             AppendTextEntity(sb, l.End, l.TextSize, l.Text, 0f);
+        }
+
+        foreach (HatchItem h in dto.Hatches)
+        {
+            foreach (HatchSegment s in h.Segments(1f))
+            {
+                AppendLineEntity(sb, s.A, s.B);
+            }
         }
 
         sb.Append("0\nENDSEC\n0\nEOF\n");
