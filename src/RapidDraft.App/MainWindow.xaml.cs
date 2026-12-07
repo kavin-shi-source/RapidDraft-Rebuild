@@ -186,7 +186,7 @@ public partial class MainWindow : Window
             CanvasTool.Angle => "角度：点顶点，再点两条射线的端点。",
             CanvasTool.ArcLength => "弧长：依次点弧的起点、中点、终点。",
             CanvasTool.Text => "文本：点击放置位置，输入文字。",
-            CanvasTool.Leader => "引线：点起点（指向对象），再点文字位置。",
+            CanvasTool.Leader => "引线：依次点各折点，右键结束并输入文字。",
             CanvasTool.Hatch => "填充：点击一个闭合轮廓内部，用十字图案填充。",
             _ => "选择：点击/框选轮廓，右键平移，滚轮缩放。"
         };

@@ -79,14 +79,15 @@ public static class SvgRenderer
             sb.Append(Text(t.Position, t.Rotation, t.Value, t.Size, minX, maxY));
         }
 
-        // 引线：线 + 箭头 + 文字
+        // 引线：多段折线 + 箭头 + 文字
         foreach (LeaderItem l in dto.Leaders)
         {
+            List<System.Drawing.PointF> pts = l.EffectivePoints;
             sb.Append("  <g fill=\"#000000\" stroke=\"#000000\">\n");
-            sb.Append(Line(l.Start, l.End, minX, maxY));
-            sb.Append(Polygon(DimensionGeometry.FilledArrow(l.Start, LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), minX, maxY));
+            sb.Append(Polyline(pts, minX, maxY));
+            sb.Append(Polygon(DimensionGeometry.FilledArrow(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), minX, maxY));
             sb.Append("  </g>\n");
-            sb.Append(Text(l.End, 0f, l.Text, l.TextSize, minX, maxY));
+            sb.Append(Text(pts[^1], 0f, l.Text, l.TextSize, minX, maxY));
         }
 
         // 填充：线族图案 → 线段（Solid 图案本阶段跳过）

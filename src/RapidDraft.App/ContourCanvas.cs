@@ -72,7 +72,7 @@ public class ContourCanvas : Grid
     private readonly List<DrawingPoint> _dimPoints = new();
     private string _dimKind = "Aligned";
     private DrawingPoint _dimCursor;
-    private DrawingPoint? _leaderStart;
+    private readonly List<DrawingPoint> _leaderPoints = new();
     private DrawingPoint? _contLast;
 
     private bool _panning;
@@ -167,7 +167,7 @@ public class ContourCanvas : Grid
             _ => "Aligned"
         };
         _dimPoints.Clear();
-        _leaderStart = null;
+        _leaderPoints.Clear();
         _contLast = null;
         _sk.InvalidateVisual();
     }
@@ -556,6 +556,7 @@ public class ContourCanvas : Grid
         foreach (LeaderItem l in _scene.Leaders)
         {
             SKColor color = _selectedItems.Contains(l.Id) ? SelectionColor : baseColor;
+            List<DrawingPoint> pts = l.EffectivePoints;
             using var line = new SKPaint
             {
                 Style = SKPaintStyle.Stroke,
@@ -564,9 +565,9 @@ public class ContourCanvas : Grid
                 IsAntialias = true
             };
             using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = color, IsAntialias = true };
-            canvas.DrawLine(l.Start.X, l.Start.Y, l.End.X, l.End.Y, line);
-            canvas.DrawPath(ArrowPath(l.Start, LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), fill);
-            DrawText(canvas, l.End.X, l.End.Y, l.TextSize, l.Text, 0f, color);
+            DrawPolyline(canvas, pts, line);
+            canvas.DrawPath(ArrowPath(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), fill);
+            DrawText(canvas, pts[^1].X, pts[^1].Y, l.TextSize, l.Text, 0f, color);
         }
     }
 
@@ -679,7 +680,7 @@ public class ContourCanvas : Grid
 
     private void DrawLeaderPreview(SKCanvas canvas)
     {
-        if (_tool != CanvasTool.Leader || _leaderStart == null)
+        if (_tool != CanvasTool.Leader || _leaderPoints.Count == 0)
         {
             return;
         }
@@ -691,7 +692,11 @@ public class ContourCanvas : Grid
             PathEffect = _dashEffect,
             IsAntialias = true
         };
-        canvas.DrawLine(_leaderStart.Value.X, _leaderStart.Value.Y, _dimCursor.X, _dimCursor.Y, line);
+        if (_leaderPoints.Count >= 2)
+        {
+            DrawPolyline(canvas, _leaderPoints, line);
+        }
+        canvas.DrawLine(_leaderPoints[^1].X, _leaderPoints[^1].Y, _dimCursor.X, _dimCursor.Y, line);
     }
 
     private void DrawText(SKCanvas canvas, float x, float y, float size, string value, float rotationRad, SKColor color)
@@ -761,6 +766,11 @@ public class ContourCanvas : Grid
         base.OnMouseDown(e);
         Focus();
 
+        if (e.ChangedButton == MouseButton.Right && _tool == CanvasTool.Leader && _leaderPoints.Count >= 2)
+        {
+            FinishLeader();
+            return;
+        }
         if (e.ChangedButton == MouseButton.Right || e.ChangedButton == MouseButton.Middle)
         {
             _panning = true;
@@ -890,29 +900,40 @@ public class ContourCanvas : Grid
 
     private void HandleLeaderClick(DrawingPoint model)
     {
-        if (_leaderStart == null)
+        _leaderPoints.Add(model);
+        _dimCursor = model;
+        _sk.InvalidateVisual();
+    }
+
+    /// <summary>结束引线（≥2 点时提交，弹文字输入框）。</summary>
+    public void FinishLeader()
+    {
+        if (_leaderPoints.Count < 2)
         {
-            _leaderStart = model;
-            _dimCursor = model;
+            _leaderPoints.Clear();
             _sk.InvalidateVisual();
             return;
         }
-
         var dialog = new TextInputDialog("输入引线文字") { Owner = Window.GetWindow(this) };
         bool ok = dialog.ShowDialog() == true;
         if (ok && !string.IsNullOrWhiteSpace(dialog.Value))
         {
             PushUndo();
-            _scene.Leaders.Add(new LeaderItem
+            var leader = new LeaderItem
             {
                 Id = "leader-" + Guid.NewGuid().ToString("N").Substring(0, 8),
-                Start = _leaderStart.Value,
-                End = model,
+                Start = _leaderPoints[0],
+                End = _leaderPoints[^1],
                 Text = dialog.Value,
                 TextSize = DefaultTextSize
-            });
+            };
+            if (_leaderPoints.Count > 2)
+            {
+                leader.Points = new List<DrawingPoint>(_leaderPoints);
+            }
+            _scene.Leaders.Add(leader);
         }
-        _leaderStart = null;
+        _leaderPoints.Clear();
         _sk.InvalidateVisual();
     }
 
@@ -942,7 +963,7 @@ public class ContourCanvas : Grid
             _dimCursor = ScreenToModel(pos);
             _sk.InvalidateVisual();
         }
-        else if (_tool == CanvasTool.Leader && _leaderStart != null)
+        else if (_tool == CanvasTool.Leader && _leaderPoints.Count > 0)
         {
             _dimCursor = ScreenToModel(pos);
             _sk.InvalidateVisual();

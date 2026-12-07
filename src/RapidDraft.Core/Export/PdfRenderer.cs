@@ -52,9 +52,10 @@ public static class PdfRenderer
             using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = SKColors.Black, IsAntialias = true };
             foreach (LeaderItem l in dto.Leaders)
             {
-                canvas.DrawLine(l.Start.X, l.Start.Y, l.End.X, l.End.Y, thin);
-                canvas.DrawPath(ArrowPath(l.Start, LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), fill);
-                DrawText(canvas, l.End.X, l.End.Y, l.TextSize, l.Text, 0f);
+                List<System.Drawing.PointF> pts = l.EffectivePoints;
+                DrawPolyline(canvas, pts, thin);
+                canvas.DrawPath(ArrowPath(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), fill);
+                DrawText(canvas, pts[^1].X, pts[^1].Y, l.TextSize, l.Text, 0f);
             }
 
             using var hatchLine = new SKPaint

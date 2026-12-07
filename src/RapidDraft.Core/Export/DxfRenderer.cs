@@ -60,9 +60,10 @@ public static class DxfRenderer
 
         foreach (LeaderItem l in dto.Leaders)
         {
-            AppendLineEntity(sb, l.Start, l.End);
-            AppendSolidEntity(sb, DimensionGeometry.FilledArrow(l.Start, LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)));
-            AppendTextEntity(sb, l.End, l.TextSize, l.Text, 0f);
+            List<PointF> pts = l.EffectivePoints;
+            AppendPolylineEntity(sb, pts);
+            AppendSolidEntity(sb, DimensionGeometry.FilledArrow(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)));
+            AppendTextEntity(sb, pts[^1], l.TextSize, l.Text, 0f);
         }
 
         foreach (HatchItem h in dto.Hatches)
