@@ -35,10 +35,17 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
 
-        // 参数：<json路径> [--pipe <名称>]。M1 只消费 json 路径，--pipe 留 M4。
+        // 参数：<json路径> [--pipe <名称>] [--max-version <年份>]
         if (e.Args.Length > 0 && !e.Args[0].StartsWith("--", StringComparison.Ordinal))
         {
             window.LoadFile(e.Args[0]);
+        }
+        for (int i = 0; i + 1 < e.Args.Length; i++)
+        {
+            if (e.Args[i] == "--pipe")
+            {
+                window.ConnectBridge(e.Args[i + 1]);
+            }
         }
     }
 

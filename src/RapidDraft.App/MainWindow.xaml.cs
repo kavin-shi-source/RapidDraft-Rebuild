@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using RapidDraft.Core.Bridge;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
@@ -20,6 +21,7 @@ public partial class MainWindow : Window
     private ContourDocument? _document;
     private DimensionStyle _dimensionStyle = new();
     private IReadOnlyList<ExportLayerInfo> _layers = LayerLibrary.Defaults();
+    private BridgeClient? _bridge;
 
     public MainWindow()
     {
@@ -201,6 +203,46 @@ public partial class MainWindow : Window
         {
             Canvas.AssignLayerToSelection(layer.Id);
             StatusText.Text = $"已把选中轮廓分配到图层「{layer.Name}」。";
+        }
+    }
+
+    /// <summary>连接 3ds Max 命名管道桥（由 --pipe 触发）。</summary>
+    public async void ConnectBridge(string pipeName)
+    {
+        var client = new BridgeClient(pipeName);
+        try
+        {
+            await client.ConnectAsync();
+            _bridge = client;
+            StatusText.Text = "已连接 3ds Max 桥。";
+        }
+        catch (Exception ex)
+        {
+            client.Dispose();
+            StatusText.Text = "连接 3ds Max 失败：" + ex.Message;
+        }
+    }
+
+    private async void AppendButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_bridge == null)
+        {
+            StatusText.Text = "未连接到 3ds Max（需从 3ds Max 启动）。";
+            return;
+        }
+        try
+        {
+            string json = await _bridge.RequestAsync("APPEND");
+            var doc = JsonSerializer.Deserialize<ContourDocument>(json, Json)
+                ?? throw new InvalidDataException("返回内容为空。");
+            _document = doc;
+            Canvas.SetModel(RenderModel.From(doc));
+            Canvas.FitToView();
+            StatusText.Text = "已从 3ds Max 追加当前选择。";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "追加失败：" + ex.Message;
         }
     }
 
