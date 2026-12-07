@@ -40,6 +40,8 @@ public partial class MainWindow : Window
         PopulateAlignCombo();
         PreviewKeyDown += Window_PreviewKeyDown;
         Canvas.DimensionTextEditRequested += EditDimensionText;
+        Canvas.DimensionLayoutStatus += message => StatusText.Text = message;
+        AvoidOverlapToggle.IsChecked = _dimensionStyle.AvoidTextOverlap;
     }
 
     private void PopulateAlignCombo()
@@ -305,6 +307,32 @@ public partial class MainWindow : Window
             client.Dispose();
             StatusText.Text = "连接 3ds Max 失败：" + ex.Message;
         }
+    }
+
+    private void AvoidOverlap_Click(object sender, RoutedEventArgs e)
+    {
+        _dimensionStyle.AvoidTextOverlap = AvoidOverlapToggle.IsChecked == true;
+        try { AppConfiguration.WriteJson("dimension-style.json", _dimensionStyle); }
+        catch (Exception ex) { MessageBox.Show("保存避让设置失败：" + ex.Message); }
+        StatusText.Text = _dimensionStyle.AvoidTextOverlap ? "已开启新建/编辑标注自动避让。" : "已关闭自动避让。";
+    }
+
+    private void ArrangeDimensionText_Click(object sender, RoutedEventArgs e)
+    {
+        var result = Canvas.ArrangeDimensionText();
+        StatusText.Text = $"已整理 {result.Moved} 条文字；{result.Unresolved} 条未能自动避让。";
+    }
+
+    private void MoveDimensionText_Click(object sender, RoutedEventArgs e)
+    {
+        if (Canvas.GetSelectedDimension() == null) { StatusText.Text = "请先选中一个尺寸标注。"; return; }
+        SetTool(CanvasTool.Select);
+        if (Canvas.BeginMoveDimensionText()) StatusText.Text = "移动文字：点击新的文字中心位置，Esc 取消。";
+    }
+
+    private void ResetDimensionTextPosition_Click(object sender, RoutedEventArgs e)
+    {
+        StatusText.Text = Canvas.ResetSelectedDimensionTextPosition() ? "已恢复默认文字位置。" : "请选择一条已移动文字的尺寸标注。";
     }
 
     private void DimensionText_Click(object sender, RoutedEventArgs e)

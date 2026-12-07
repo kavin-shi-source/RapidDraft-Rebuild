@@ -62,7 +62,8 @@ public class AdvancedDimensionTests
         Assert.Equal(new PointF(30, 0), cross.Value.Point);
         var foot = SnapEngine.Find(new[] { a }, new(31, 1), 5, new PointF(30, 80));
         Assert.Equal(SnapKind.Perpendicular, foot!.Value.Kind);
-        Assert.Equal(new PointF(30, 0), foot.Value.Point);
+        Assert.Equal(30f, foot.Value.Point.X, 4);
+        Assert.Equal(0f, foot.Value.Point.Y, 4);
     }
 
     [Theory]

@@ -35,6 +35,10 @@
                 <Button x:Name="FrameButton" Content="图框" Padding="8,2" Click="FrameButton_Click"/>
                 <Button Content="标注文字…" Padding="8,2" Click="DimensionText_Click"/>
                 <Button Content="标注字号…" Padding="8,2" Click="DimensionTextSize_Click"/>
+                <ToggleButton x:Name="AvoidOverlapToggle" Content="自动避让" Padding="8,2" IsChecked="True" Click="AvoidOverlap_Click"/>
+                <Button Content="整理标注" Padding="8,2" Click="ArrangeDimensionText_Click"/>
+                <Button Content="移动文字" Padding="8,2" Click="MoveDimensionText_Click"/>
+                <Button Content="复位文字" Padding="8,2" Click="ResetDimensionTextPosition_Click"/>
                 <Button x:Name="AutoDimButton" Content="自动标注…" Padding="8,2" Click="AutoDimButton_Click"/>
                 <Button x:Name="GeometryCheckButton" Content="几何检查" Padding="8,2" Click="GeometryCheckButton_Click"/>
                 <Button x:Name="AlignFeetButton" Content="排齐脚点" Padding="8,2" Click="AlignFeetButton_Click"/>

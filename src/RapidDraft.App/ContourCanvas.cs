@@ -83,6 +83,7 @@ public class ContourCanvas : Grid
     private DrawingPoint? _detailCenter;
     private float _detailRadius;
     private bool _alignFeetMode;
+    private DimensionItem? _moveDimensionText;
     private bool _snapEnabled = true;
     private SnapResult? _snap;
 
@@ -178,6 +179,7 @@ public class ContourCanvas : Grid
         if (targets.Count == 0) return 0;
         PushUndo();
         foreach (var dimension in targets) dimension.TextSize = size;
+        if (_dimensionStyle.AvoidTextOverlap) ApplyCollisionPlan(targets);
         _sk.InvalidateVisual();
         return targets.Count;
     }
@@ -195,6 +197,7 @@ public class ContourCanvas : Grid
         if (dimension.UserText == normalized) return false;
         PushUndo();
         dimension.UserText = normalized;
+        if (_dimensionStyle.AvoidTextOverlap) ApplyCollisionPlan(new[] { dimension });
         _sk.InvalidateVisual();
         return true;
     }
@@ -207,6 +210,61 @@ public class ContourCanvas : Grid
     }
 
     public event Action<DimensionItem>? DimensionTextEditRequested;
+    public event Action<string>? DimensionLayoutStatus;
+
+    private void ApplyCollisionPlan(IEnumerable<DimensionItem> targets)
+    {
+        var plan = DimensionCollisionLayout.Plan(_scene.Dimensions, targets, _dimensionStyle);
+        foreach (var change in plan.Changes) change.Key.TextDisplacement = change.Value;
+        if (plan.Unresolved > 0) DimensionLayoutStatus?.Invoke($"仍有 {plan.Unresolved} 条标注未能自动避让，可手动移动文字。");
+    }
+
+    public (int Moved, int Unresolved) ArrangeDimensionText()
+    {
+        var targets = _scene.Dimensions.Where(d => _selectedItems.Contains(d.Id)).ToList();
+        if (targets.Count == 0) targets = _scene.Dimensions.ToList();
+        var plan = DimensionCollisionLayout.Plan(_scene.Dimensions, targets, _dimensionStyle);
+        if (plan.Changes.Count > 0)
+        {
+            PushUndo();
+            foreach (var change in plan.Changes) change.Key.TextDisplacement = change.Value;
+            _sk.InvalidateVisual();
+        }
+        return (plan.Changes.Count, plan.Unresolved);
+    }
+
+    public bool BeginMoveDimensionText()
+    {
+        var item = GetSelectedDimension();
+        if (item == null) return false;
+        SetTool(CanvasTool.Select);
+        _moveDimensionText = item;
+        _dimCursor = DimensionGeometry.Compute(item, _dimensionStyle).TextPosition;
+        _sk.InvalidateVisual();
+        return true;
+    }
+
+    public bool ResetSelectedDimensionTextPosition()
+    {
+        var item = GetSelectedDimension();
+        if (item?.TextDisplacement == null) return false;
+        PushUndo();
+        item.TextDisplacement = null;
+        _sk.InvalidateVisual();
+        return true;
+    }
+
+    private void CommitTextMove(DrawingPoint position)
+    {
+        var item = _moveDimensionText;
+        _moveDimensionText = null;
+        if (item == null || !_scene.Dimensions.Contains(item)) return;
+        var offset = DimensionCollisionLayout.DisplacementTo(item, _dimensionStyle, position);
+        PushUndo();
+        item.TextDisplacement = offset == DrawingPoint.Empty ? null : offset;
+        _sk.InvalidateVisual();
+        DimensionLayoutStatus?.Invoke("已移动标注文字，测量点和尺寸线保持不变。");
+    }
 
     public void SetSnapEnabled(bool enabled)
     {
@@ -244,6 +302,7 @@ public class ContourCanvas : Grid
         _detailCenter = null;
         _detailRadius = 0f;
         _alignFeetMode = false;
+        _moveDimensionText = null;
         _snap = null;
         _sk.InvalidateVisual();
     }
@@ -594,6 +653,13 @@ public class ContourCanvas : Grid
     private void DrawDimensionPreview(SKCanvas canvas)
     {
         SKColor color = ParseColor(_appearance.Dimension, new SKColor(61, 139, 255));
+        if (_moveDimensionText != null)
+        {
+            var copy = _moveDimensionText.Clone();
+            copy.TextDisplacement = DimensionCollisionLayout.DisplacementTo(copy, _dimensionStyle, _dimCursor);
+            DrawDimensionGeometry(canvas, DimensionGeometry.Compute(copy, _dimensionStyle), color);
+            return;
+        }
         if (_tool == CanvasTool.ContinuousDimension && _contLast is DrawingPoint first)
         {
             DrawingPoint second = _contSecond ?? _dimCursor;
@@ -808,6 +874,7 @@ public class ContourCanvas : Grid
         {
             _scene.Dimensions.Add(d);
         }
+        if (_dimensionStyle.AvoidTextOverlap) ApplyCollisionPlan(dims);
         _sk.InvalidateVisual();
         return dims.Count;
     }
@@ -949,6 +1016,13 @@ public class ContourCanvas : Grid
         base.OnMouseDown(e);
         Focus();
 
+        if (_moveDimensionText != null && e.ChangedButton == MouseButton.Left)
+        {
+            CommitTextMove(ScreenToModel(e.GetPosition(this)));
+            e.Handled = true;
+            return;
+        }
+
         if (_tool == CanvasTool.Select && e.ChangedButton == MouseButton.Left && e.ClickCount == 2)
         {
             string? id = HitTestUserItem(ScreenToModel(e.GetPosition(this)), 6f / _zoom);
@@ -1072,6 +1146,7 @@ public class ContourCanvas : Grid
         item.Id = "dim-" + Guid.NewGuid().ToString("N");
         PushUndo();
         _scene.Dimensions.Add(item);
+        if (_dimensionStyle.AvoidTextOverlap) ApplyCollisionPlan(new[] { item });
     }
 
     private void HandleContinuousClick(DrawingPoint model)
@@ -1204,6 +1279,11 @@ public class ContourCanvas : Grid
             _lastMouse = pos;
             _sk.InvalidateVisual();
         }
+        else if (_moveDimensionText != null)
+        {
+            _dimCursor = ScreenToModel(pos);
+            _sk.InvalidateVisual();
+        }
         else if (UsesPointerSnap())
         {
             _dimCursor = ResolvePointer(pos);
@@ -1328,6 +1408,9 @@ public class ContourCanvas : Grid
                 return t.Id;
             }
         }
+        // Give relocated dimension labels priority over nearby extension lines.
+        foreach (DimensionItem d in _scene.Dimensions.AsEnumerable().Reverse())
+            if (DimensionCollisionLayout.HitText(DimensionGeometry.Compute(d, _dimensionStyle), m, threshold)) return d.Id;
         // 尺寸：点到尺寸线/延伸线/文字
         foreach (DimensionItem d in _scene.Dimensions)
         {
@@ -1335,7 +1418,7 @@ public class ContourCanvas : Grid
             if (g.Lines.Any(l => DistanceToSegment(m, l.A, l.B) <= threshold) ||
                 g.Arcs.Any(a => DistanceToPolyline(m, a, false) <= threshold) ||
                 g.Arrows.Any(a => DistanceToPolyline(m, a, true) <= threshold || Polygon.Contains(a, m)) ||
-                g.Texts.Any(t => Distance(m, t.Position) <= Math.Max(threshold, g.TextSize * 0.5f)))
+                DimensionCollisionLayout.HitText(g, m, threshold))
             {
                 return d.Id;
             }

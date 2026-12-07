@@ -47,8 +47,9 @@ public static class SnapEngine
                 localSegments.Add((a, b));
                 if (reference is PointF origin)
                 {
-                    float u = ((origin.X - a.X) * dx + (origin.Y - a.Y) * dy) / lengthSquared;
-                    if (u >= 0f && u <= 1f) Consider(new PointF(a.X + u * dx, a.Y + u * dy), SnapKind.Perpendicular);
+                    double vx = (double)b.X - a.X, vy = (double)b.Y - a.Y;
+                    double u = (((double)origin.X - a.X) * vx + ((double)origin.Y - a.Y) * vy) / (vx * vx + vy * vy);
+                    if (u >= 0d && u <= 1d) Consider(new PointF((float)(a.X + u * vx), (float)(a.Y + u * vy)), SnapKind.Perpendicular);
                 }
             }
         }

@@ -17,7 +17,7 @@ public static class SvgRenderer
 
     public static string Render(ExportSceneDto dto)
     {
-        var b = dto.Bounds;
+        var b = dto.BoundsIncludingDimensions();
         float minX = b.Left;
         float maxY = b.Bottom;
 

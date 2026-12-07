@@ -35,6 +35,35 @@ public sealed class ExportSceneDto
 
     public RectangleF Bounds { get; set; }
 
+    /// <summary>Page bounds must include displaced dimension labels and their leaders.</summary>
+    public RectangleF BoundsIncludingDimensions()
+    {
+        RectangleF bounds = Bounds;
+        bool hasBounds = Polylines.Count > 0 || ColorPlans.Count > 0 || bounds.Width > 0 || bounds.Height > 0;
+        foreach (var dimension in Dimensions)
+        {
+            foreach (var line in dimension.Lines) { Include(line.A); Include(line.B); }
+            foreach (var arc in dimension.Arcs) foreach (var p in arc) Include(p);
+            foreach (var arrow in dimension.Arrows) foreach (var p in arrow) Include(p);
+            if (dimension.Texts.Count > 0)
+            {
+                var label = DimensionCollisionLayout.LabelBounds(dimension);
+                Include(new PointF(label.Left, label.Top));
+                Include(new PointF(label.Right, label.Bottom));
+            }
+        }
+        if (bounds.Width <= 0) bounds.Inflate(0.5f, 0);
+        if (bounds.Height <= 0) bounds.Inflate(0, 0.5f);
+        return bounds;
+
+        void Include(PointF point)
+        {
+            var rect = new RectangleF(point.X, point.Y, 0, 0);
+            bounds = hasBounds ? RectangleF.Union(bounds, rect) : rect;
+            hasBounds = true;
+        }
+    }
+
     public static ExportSceneDto From(
         RenderModel model,
         CanvasScene? scene = null,

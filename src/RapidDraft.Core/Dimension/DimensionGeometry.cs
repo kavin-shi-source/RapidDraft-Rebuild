@@ -48,7 +48,7 @@ public sealed class DimensionGeometry
 
     public static DimensionGeometry Compute(DimensionItem item, DimensionStyle style)
     {
-        return item.Kind switch
+        var geometry = item.Kind switch
         {
             "Radius" => Radial(item, style),
             "Diameter" => Diameter(item, style),
@@ -57,6 +57,30 @@ public sealed class DimensionGeometry
             "Horizontal" or "Vertical" or "Aligned" => Aligned(item, style),
             _ => throw new InvalidDataException("未知标注类型：" + item.Kind)
         };
+        if (item.TextDisplacement is PointF offset && float.IsFinite(offset.X) && float.IsFinite(offset.Y))
+            geometry.DisplaceText(item.Kind, offset);
+        return geometry;
+    }
+
+    /// <summary>Relocate only the label and connect it to its original dimension.</summary>
+    private void DisplaceText(string kind, PointF offset)
+    {
+        if (Texts.Count == 0 || (offset.X == 0 && offset.Y == 0)) return;
+        PointF old = TextPosition;
+        PointF anchor = kind is "Aligned" or "Horizontal" or "Vertical"
+            ? new PointF((Start.X + End.X) / 2f, (Start.Y + End.Y) / 2f) : old;
+        TextPosition = new PointF(old.X + offset.X, old.Y + offset.Y);
+        var t = Texts[0];
+        Texts[0] = (TextPosition, t.Rotation, t.Text);
+        var box = DimensionCollisionLayout.LabelBounds(TextPosition, t.Rotation, t.Text, TextSize, 0f);
+        if (!box.Contains(anchor))
+        {
+            float dx = anchor.X - TextPosition.X, dy = anchor.Y - TextPosition.Y;
+            float tx = Math.Abs(dx) > 1e-6f ? box.Width / (2f * Math.Abs(dx)) : float.PositiveInfinity;
+            float ty = Math.Abs(dy) > 1e-6f ? box.Height / (2f * Math.Abs(dy)) : float.PositiveInfinity;
+            float k = Math.Min(tx, ty);
+            if (k < 1f) Lines.Add((anchor, new PointF(TextPosition.X + dx * k, TextPosition.Y + dy * k)));
+        }
     }
 
     // ---------- 线性（对齐）标注 ----------

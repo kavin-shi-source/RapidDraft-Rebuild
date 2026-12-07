@@ -15,5 +15,8 @@ public sealed class DimensionStyle
     /// <summary>Default model-space text height for newly created dimensions (mm).</summary>
     public float DefaultTextSize { get; set; } = 140f;
 
+    /// <summary>Automatically avoid label collisions when creating or editing dimensions.</summary>
+    public bool AvoidTextOverlap { get; set; } = true;
+
     public static bool IsValidTextSize(float size) => float.IsFinite(size) && size >= 1f && size <= 100000f;
 }

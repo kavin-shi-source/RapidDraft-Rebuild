@@ -30,6 +30,9 @@ public sealed class DimensionItem
 
     public float TextSize { get; set; } = 140f;
 
+    /// <summary>Optional text displacement in model mm, relative to its normal position. Measurement anchors stay fixed.</summary>
+    public PointF? TextDisplacement { get; set; }
+
     public DimensionItem Clone() => new DimensionItem
     {
         Id = Id,
@@ -40,7 +43,8 @@ public sealed class DimensionItem
         LinePosition = LinePosition,
         AngularPlacement = AngularPlacement,
         UserText = UserText,
-        TextSize = TextSize
+        TextSize = TextSize,
+        TextDisplacement = TextDisplacement
     };
 
     public void Translate(float dx, float dy)

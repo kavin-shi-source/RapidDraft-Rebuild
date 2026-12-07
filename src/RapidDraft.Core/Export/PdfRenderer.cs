@@ -13,7 +13,7 @@ public static class PdfRenderer
 
     public static void Render(ExportSceneDto dto, Stream output)
     {
-        var b = dto.Bounds;
+        var b = dto.BoundsIncludingDimensions();
         float pageW = b.Width * PointsPerMm;
         float pageH = b.Height * PointsPerMm;
 
