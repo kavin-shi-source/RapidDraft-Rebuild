@@ -145,6 +145,9 @@ public class ContourCanvas : Grid
         };
         _sk.PaintSurface += OnPaintSurface;
         Children.Add(_sk);
+
+        // 布局完成后（ActualWidth/Height 可用）再适配视图；否则首次加载时尺寸为 0 导致内容跑到屏幕外
+        Loaded += (s, e) => FitToView();
     }
 
     public void SetAppearance(AppearanceSettings appearance)
