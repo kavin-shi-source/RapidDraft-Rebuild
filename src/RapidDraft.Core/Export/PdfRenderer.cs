@@ -111,15 +111,63 @@ public static class PdfRenderer
             StrokeWidth = 0.05f,
             IsAntialias = true
         };
-        canvas.DrawLine(d.Ext1Start.X, d.Ext1Start.Y, d.Ext1End.X, d.Ext1End.Y, thin);
-        canvas.DrawLine(d.Ext2Start.X, d.Ext2Start.Y, d.Ext2End.X, d.Ext2End.Y, thin);
-        canvas.DrawLine(d.Start.X, d.Start.Y, d.End.X, d.End.Y, thin);
+        foreach ((System.Drawing.PointF p1, System.Drawing.PointF p2) in d.Lines)
+        {
+            canvas.DrawLine(p1.X, p1.Y, p2.X, p2.Y, thin);
+        }
+        foreach (List<System.Drawing.PointF> arc in d.Arcs)
+        {
+            DrawPolyline(canvas, arc, thin);
+        }
 
         using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = SKColors.Black, IsAntialias = true };
-        canvas.DrawPath(ArrowPath(d.Start, d.Dir, d.ArrowSize), fill);
-        canvas.DrawPath(ArrowPath(d.End, new System.Drawing.PointF(-d.Dir.X, -d.Dir.Y), d.ArrowSize), fill);
+        foreach (List<System.Drawing.PointF> poly in d.Arrows)
+        {
+            canvas.DrawPath(PolyPath(poly), fill);
+        }
+        foreach ((System.Drawing.PointF pos, float rot, string text) in d.Texts)
+        {
+            DrawText(canvas, pos.X, pos.Y, d.TextSize, text, rot);
+        }
+    }
 
-        DrawText(canvas, d.TextPosition.X, d.TextPosition.Y, d.TextSize, d.Text, d.TextRotation);
+    private static void DrawPolyline(SKCanvas canvas, IReadOnlyList<System.Drawing.PointF> pts, SKPaint paint)
+    {
+        if (pts.Count < 2)
+        {
+            return;
+        }
+        using var path = new SKPath();
+        for (int i = 0; i < pts.Count; i++)
+        {
+            if (i == 0)
+            {
+                path.MoveTo(pts[i].X, pts[i].Y);
+            }
+            else
+            {
+                path.LineTo(pts[i].X, pts[i].Y);
+            }
+        }
+        canvas.DrawPath(path, paint);
+    }
+
+    private static SKPath PolyPath(IReadOnlyList<System.Drawing.PointF> poly)
+    {
+        var path = new SKPath();
+        for (int i = 0; i < poly.Count; i++)
+        {
+            if (i == 0)
+            {
+                path.MoveTo(poly[i].X, poly[i].Y);
+            }
+            else
+            {
+                path.LineTo(poly[i].X, poly[i].Y);
+            }
+        }
+        path.Close();
+        return path;
     }
 
     private static void DrawText(SKCanvas canvas, float x, float y, float size, string value, float rotationRad)

@@ -16,6 +16,9 @@ public sealed class DimensionItem
     /// <summary>第二个测量点。</summary>
     public PointF Second { get; set; }
 
+    /// <summary>第三个测量点（角度：另一射线端点；弧长：弧终点）。</summary>
+    public PointF Third { get; set; }
+
     /// <summary>尺寸线上的一点（决定偏移方向与距离）。</summary>
     public PointF LinePosition { get; set; }
 
@@ -30,6 +33,7 @@ public sealed class DimensionItem
         Kind = Kind,
         First = First,
         Second = Second,
+        Third = Third,
         LinePosition = LinePosition,
         UserText = UserText,
         TextSize = TextSize
@@ -39,6 +43,7 @@ public sealed class DimensionItem
     {
         First = new PointF(First.X + dx, First.Y + dy);
         Second = new PointF(Second.X + dx, Second.Y + dy);
+        Third = new PointF(Third.X + dx, Third.Y + dy);
         LinePosition = new PointF(LinePosition.X + dx, LinePosition.Y + dy);
     }
 }

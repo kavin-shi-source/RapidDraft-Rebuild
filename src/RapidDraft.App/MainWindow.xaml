@@ -15,6 +15,10 @@
             <ToolBar>
                 <ToggleButton x:Name="SelectTool" Content="选择" Padding="8,2" IsChecked="True" Tag="Select" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="DimensionTool" Content="标注" Padding="8,2" Tag="Dimension" Click="ToolButton_Click"/>
+                <ToggleButton x:Name="RadiusTool" Content="半径" Padding="8,2" Tag="Radius" Click="ToolButton_Click"/>
+                <ToggleButton x:Name="DiameterTool" Content="直径" Padding="8,2" Tag="Diameter" Click="ToolButton_Click"/>
+                <ToggleButton x:Name="AngleTool" Content="角度" Padding="8,2" Tag="Angle" Click="ToolButton_Click"/>
+                <ToggleButton x:Name="ArcLengthTool" Content="弧长" Padding="8,2" Tag="ArcLength" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="TextTool" Content="文本" Padding="8,2" Tag="Text" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="LeaderTool" Content="引线" Padding="8,2" Tag="Leader" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="HatchTool" Content="填充" Padding="8,2" Tag="Hatch" Click="ToolButton_Click"/>

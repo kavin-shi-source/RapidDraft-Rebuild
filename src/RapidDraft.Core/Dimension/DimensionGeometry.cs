@@ -1,27 +1,39 @@
 using System.Drawing;
 using System.Globalization;
+using RapidDraft.Core.Geometry;
 
 namespace RapidDraft.Core.Dimension;
 
-/// <summary>标注的几何计算结果：尺寸线、延伸线、箭头、文字。供画布与导出共用。</summary>
+/// <summary>
+/// 标注几何：计算测量值 + 文字 + 通用绘制原语（线/箭头/弧/文字），供画布与导出共用。
+/// 支持 Aligned（线性）、Radius、Diameter、Angle、ArcLength 五类。
+/// </summary>
 public sealed class DimensionGeometry
 {
     public float Value { get; private set; }
-    public PointF Start { get; private set; }   // 尺寸线起点（A'）
-    public PointF End { get; private set; }     // 尺寸线终点（B'）
+    public string Text { get; private set; } = "";
+    public float TextSize { get; private set; }
+    public float ArrowSize { get; private set; }
+
+    // 通用绘制原语（渲染器统一消费）
+    public List<(PointF A, PointF B)> Lines { get; } = new();
+    public List<List<PointF>> Arrows { get; } = new();
+    public List<List<PointF>> Arcs { get; } = new();
+    public List<(PointF Position, float Rotation, string Text)> Texts { get; } = new();
+
+    // Aligned 专用（保留，供历史调用/测试）
+    public PointF Start { get; private set; }
+    public PointF End { get; private set; }
     public PointF Ext1Start { get; private set; }
     public PointF Ext1End { get; private set; }
     public PointF Ext2Start { get; private set; }
     public PointF Ext2End { get; private set; }
     public PointF TextPosition { get; private set; }
     public float TextRotation { get; private set; }
-    public PointF Dir { get; private set; }     // A→B 单位方向
-    public PointF Normal { get; private set; }  // 左法线（90° 逆时针）
-    public float TextSize { get; private set; }
-    public float ArrowSize { get; private set; }
-    public string Text { get; private set; } = "";
+    public PointF Dir { get; private set; }
+    public PointF Normal { get; private set; }
 
-    /// <summary>实心箭头多边形（tip 为箭头尖端，dir 指向测量长度方向）。</summary>
+    /// <summary>实心箭头多边形（tip 为尖端，dir 指向测量长度方向）。</summary>
     public static List<PointF> FilledArrow(PointF tip, PointF dir, float size)
     {
         float w = size * 0.4f;
@@ -36,13 +48,27 @@ public sealed class DimensionGeometry
 
     public static DimensionGeometry Compute(DimensionItem item, DimensionStyle style)
     {
+        return item.Kind switch
+        {
+            "Radius" => Radial(item, style),
+            "Diameter" => Diameter(item, style),
+            "Angle" => Angular(item, style),
+            "ArcLength" => ArcLength(item, style),
+            _ => Aligned(item, style)
+        };
+    }
+
+    // ---------- 线性（对齐）标注 ----------
+
+    private static DimensionGeometry Aligned(DimensionItem item, DimensionStyle style)
+    {
         var g = new DimensionGeometry();
         float dx = item.Second.X - item.First.X;
         float dy = item.Second.Y - item.First.Y;
         float len = MathF.Sqrt(dx * dx + dy * dy);
 
         g.Dir = len > 1e-6f ? new PointF(dx / len, dy / len) : new PointF(1f, 0f);
-        g.Normal = new PointF(-g.Dir.Y, g.Dir.X);   // 左法线（Y 向上，90° 逆时针）
+        g.Normal = new PointF(-g.Dir.Y, g.Dir.X);
         g.Value = len;
 
         float offset = (item.LinePosition.X - item.First.X) * g.Normal.X
@@ -65,6 +91,142 @@ public sealed class DimensionGeometry
         g.ArrowSize = item.TextSize * 0.7f;
         g.Text = item.UserText ?? (g.Value.ToString("0", CultureInfo.InvariantCulture)
                                    + (style.ShowUnit ? " mm" : ""));
+
+        g.Lines.Add((g.Ext1Start, g.Ext1End));
+        g.Lines.Add((g.Ext2Start, g.Ext2End));
+        g.Lines.Add((g.Start, g.End));
+        g.Arrows.Add(FilledArrow(g.Start, g.Dir, g.ArrowSize));
+        g.Arrows.Add(FilledArrow(g.End, new PointF(-g.Dir.X, -g.Dir.Y), g.ArrowSize));
+        g.Texts.Add((g.TextPosition, g.TextRotation, g.Text));
         return g;
+    }
+
+    // ---------- 半径标注：First=圆心, Second=弧上点 ----------
+
+    private static DimensionGeometry Radial(DimensionItem item, DimensionStyle style)
+    {
+        var g = new DimensionGeometry();
+        g.TextSize = item.TextSize;
+        g.ArrowSize = item.TextSize * 0.7f;
+        float r = Circle3.Distance(item.First, item.Second);
+        g.Value = r;
+        g.Text = item.UserText ?? ("R" + r.ToString("0", CultureInfo.InvariantCulture)
+                                   + (style.ShowUnit ? " mm" : ""));
+
+        PointF dir = Normalize(new PointF(item.Second.X - item.First.X, item.Second.Y - item.First.Y));
+        PointF textPoint = new PointF(item.Second.X + dir.X * item.TextSize * 1.2f, item.Second.Y + dir.Y * item.TextSize * 1.2f);
+
+        g.Lines.Add((item.First, item.Second));
+        g.Arrows.Add(FilledArrow(item.Second, new PointF(-dir.X, -dir.Y), g.ArrowSize));
+        g.TextPosition = textPoint;
+        g.TextRotation = MathF.Atan2(dir.Y, dir.X);
+        g.Texts.Add((textPoint, g.TextRotation, g.Text));
+        return g;
+    }
+
+    // ---------- 直径标注：First=圆心, Second=弧上点 ----------
+
+    private static DimensionGeometry Diameter(DimensionItem item, DimensionStyle style)
+    {
+        var g = new DimensionGeometry();
+        g.TextSize = item.TextSize;
+        g.ArrowSize = item.TextSize * 0.7f;
+        float r = Circle3.Distance(item.First, item.Second);
+        g.Value = 2f * r;
+        g.Text = item.UserText ?? ("⌀" + (2f * r).ToString("0", CultureInfo.InvariantCulture)
+                                   + (style.ShowUnit ? " mm" : ""));
+
+        PointF dir = Normalize(new PointF(item.Second.X - item.First.X, item.Second.Y - item.First.Y));
+        var opposite = new PointF(item.First.X - dir.X * r, item.First.Y - dir.Y * r);
+
+        g.Lines.Add((opposite, item.Second));
+        g.Arrows.Add(FilledArrow(item.Second, new PointF(-dir.X, -dir.Y), g.ArrowSize));
+        g.Arrows.Add(FilledArrow(opposite, dir, g.ArrowSize));
+
+        var normal = new PointF(-dir.Y, dir.X);
+        var textPoint = new PointF(item.First.X + normal.X * item.TextSize * 0.8f, item.First.Y + normal.Y * item.TextSize * 0.8f);
+        g.TextPosition = textPoint;
+        g.TextRotation = MathF.Atan2(dir.Y, dir.X);
+        g.Texts.Add((textPoint, g.TextRotation, g.Text));
+        return g;
+    }
+
+    // ---------- 角度标注：First=顶点, Second=射线1端点, Third=射线2端点 ----------
+
+    private static DimensionGeometry Angular(DimensionItem item, DimensionStyle style)
+    {
+        var g = new DimensionGeometry();
+        g.TextSize = item.TextSize;
+        g.ArrowSize = item.TextSize * 0.7f;
+        float rad = AngleMath.Between(item.First, item.Second, item.Third);
+        float deg = AngleMath.ToDegrees(rad);
+        g.Value = deg;
+        g.Text = item.UserText ?? (deg.ToString("0", CultureInfo.InvariantCulture) + "°");
+
+        float ext = item.TextSize;
+        PointF d1 = Normalize(new PointF(item.Second.X - item.First.X, item.Second.Y - item.First.Y));
+        PointF d2 = Normalize(new PointF(item.Third.X - item.First.X, item.Third.Y - item.First.Y));
+        var e1 = new PointF(item.First.X + d1.X * ext, item.First.Y + d1.Y * ext);
+        var e2 = new PointF(item.First.X + d2.X * ext, item.First.Y + d2.Y * ext);
+
+        g.Lines.Add((item.First, e1));
+        g.Lines.Add((item.First, e2));
+
+        float a1 = MathF.Atan2(d1.Y, d1.X);
+        float a2 = MathF.Atan2(d2.Y, d2.X);
+        float diff = Circle3.Normalize(a2 - a1);
+        bool ccw = diff <= MathF.PI;
+        float sweep = ccw ? diff : MathF.Tau - diff;
+        float rArc = ext * 0.5f;
+        g.Arcs.Add(Circle3.SampleArc(item.First, rArc, a1, ccw ? sweep : -sweep, 24));
+
+        float midA = a1 + (ccw ? sweep / 2f : -sweep / 2f);
+        var textPoint = new PointF(item.First.X + MathF.Cos(midA) * ext * 1.3f, item.First.Y + MathF.Sin(midA) * ext * 1.3f);
+        g.TextPosition = textPoint;
+        g.TextRotation = 0f;
+        g.Texts.Add((textPoint, 0f, g.Text));
+        return g;
+    }
+
+    // ---------- 弧长标注：First=起点, Second=中点, Third=终点 ----------
+
+    private static DimensionGeometry ArcLength(DimensionItem item, DimensionStyle style)
+    {
+        var g = new DimensionGeometry();
+        g.TextSize = item.TextSize;
+        g.ArrowSize = item.TextSize * 0.7f;
+        g.Text = item.UserText ?? "";
+        g.Value = 0f;
+
+        if (Circle3.TryFit(item.First, item.Second, item.Third, out PointF center, out float radius))
+        {
+            float a0 = MathF.Atan2(item.First.Y - center.Y, item.First.X - center.X);
+            float a1 = MathF.Atan2(item.Second.Y - center.Y, item.Second.X - center.X);
+            float a2 = MathF.Atan2(item.Third.Y - center.Y, item.Third.X - center.X);
+            float sweep = Circle3.SweepThrough(a0, a2, a1);
+            float len = radius * Math.Abs(sweep);
+            g.Value = len;
+            g.Text = item.UserText ?? ("⌒" + len.ToString("0", CultureInfo.InvariantCulture)
+                                       + (style.ShowUnit ? " mm" : ""));
+
+            g.Lines.Add((center, item.First));
+            g.Lines.Add((center, item.Third));
+            g.Arcs.Add(Circle3.SampleArc(center, radius, a0, sweep, 48));
+
+            PointF dirAtEnd = Normalize(new PointF(item.Third.X - center.X, item.Third.Y - center.Y));
+            g.Arrows.Add(FilledArrow(item.Third, new PointF(-dirAtEnd.Y, dirAtEnd.X), g.ArrowSize));
+            g.Arrows.Add(FilledArrow(item.First, new PointF(dirAtEnd.Y, -dirAtEnd.X), g.ArrowSize));
+
+            g.TextPosition = item.Second;
+            g.TextRotation = 0f;
+            g.Texts.Add((item.Second, 0f, g.Text));
+        }
+        return g;
+    }
+
+    private static PointF Normalize(PointF v)
+    {
+        float len = MathF.Sqrt(v.X * v.X + v.Y * v.Y);
+        return len > 1e-9f ? new PointF(v.X / len, v.Y / len) : new PointF(1f, 0f);
     }
 }

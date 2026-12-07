@@ -20,6 +20,10 @@ public enum CanvasTool
 {
     Select,
     Dimension,
+    Radius,
+    Diameter,
+    Angle,
+    ArcLength,
     Text,
     Leader,
     Hatch
@@ -63,8 +67,8 @@ public class ContourCanvas : Grid
     private CanvasTool _tool = CanvasTool.Select;
 
     // 标注交互状态
-    private DrawingPoint? _dimFirst;
-    private DrawingPoint? _dimSecond;
+    private readonly List<DrawingPoint> _dimPoints = new();
+    private string _dimKind = "Aligned";
     private DrawingPoint _dimCursor;
     private DrawingPoint? _leaderStart;
 
@@ -151,11 +155,22 @@ public class ContourCanvas : Grid
     public void SetTool(CanvasTool tool)
     {
         _tool = tool;
-        _dimFirst = null;
-        _dimSecond = null;
+        _dimKind = tool switch
+        {
+            CanvasTool.Radius => "Radius",
+            CanvasTool.Diameter => "Diameter",
+            CanvasTool.Angle => "Angle",
+            CanvasTool.ArcLength => "ArcLength",
+            _ => "Aligned"
+        };
+        _dimPoints.Clear();
         _leaderStart = null;
         _sk.InvalidateVisual();
     }
+
+    private bool IsDimensionTool()
+        => _tool is CanvasTool.Dimension or CanvasTool.Radius or CanvasTool.Diameter
+            or CanvasTool.Angle or CanvasTool.ArcLength;
 
     public void SetModel(RenderModel model)
     {
@@ -370,33 +385,33 @@ public class ContourCanvas : Grid
 
     private void DrawDimensionPreview(SKCanvas canvas)
     {
-        if (_tool != CanvasTool.Dimension)
+        if (!IsDimensionTool() || _dimPoints.Count == 0)
         {
             return;
         }
-        if (_dimFirst.HasValue && !_dimSecond.HasValue)
+        SKColor color = ParseColor(_appearance.Dimension, new SKColor(61, 139, 255));
+        using var line = new SKPaint
         {
-            using var paint = new SKPaint
-            {
-                Style = SKPaintStyle.Stroke,
-                Color = ParseColor(_appearance.Dimension, new SKColor(61, 139, 255)),
-                StrokeWidth = 1f / _zoom,
-                PathEffect = _dashEffect,
-                IsAntialias = true
-            };
-            canvas.DrawLine(_dimFirst.Value.X, _dimFirst.Value.Y, _dimCursor.X, _dimCursor.Y, paint);
-        }
-        else if (_dimFirst.HasValue && _dimSecond.HasValue)
+            Style = SKPaintStyle.Stroke,
+            Color = color,
+            StrokeWidth = 1.5f / _zoom,
+            PathEffect = _dashEffect,
+            IsAntialias = true
+        };
+        DrawingPoint last = _dimPoints[^1];
+        canvas.DrawLine(last.X, last.Y, _dimCursor.X, _dimCursor.Y, line);
+
+        if (_dimKind == "Aligned" && _dimPoints.Count == 2)
         {
             var preview = new DimensionItem
             {
-                First = _dimFirst.Value,
-                Second = _dimSecond.Value,
+                Kind = "Aligned",
+                First = _dimPoints[0],
+                Second = _dimPoints[1],
                 LinePosition = _dimCursor,
                 TextSize = DefaultTextSize
             };
-            DrawDimensionGeometry(canvas, DimensionGeometry.Compute(preview, _dimensionStyle),
-                ParseColor(_appearance.Dimension, new SKColor(61, 139, 255)));
+            DrawDimensionGeometry(canvas, DimensionGeometry.Compute(preview, _dimensionStyle), color);
         }
     }
 
@@ -409,15 +424,63 @@ public class ContourCanvas : Grid
             StrokeWidth = 1.5f / _zoom,
             IsAntialias = true
         };
-        canvas.DrawLine(g.Ext1Start.X, g.Ext1Start.Y, g.Ext1End.X, g.Ext1End.Y, line);
-        canvas.DrawLine(g.Ext2Start.X, g.Ext2Start.Y, g.Ext2End.X, g.Ext2End.Y, line);
-        canvas.DrawLine(g.Start.X, g.Start.Y, g.End.X, g.End.Y, line);
-
+        foreach ((DrawingPoint a, DrawingPoint b) in g.Lines)
+        {
+            canvas.DrawLine(a.X, a.Y, b.X, b.Y, line);
+        }
+        foreach (List<DrawingPoint> arc in g.Arcs)
+        {
+            DrawPolyline(canvas, arc, line);
+        }
         using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = color, IsAntialias = true };
-        canvas.DrawPath(ArrowPath(g.Start, g.Dir, g.ArrowSize), fill);
-        canvas.DrawPath(ArrowPath(g.End, new DrawingPoint(-g.Dir.X, -g.Dir.Y), g.ArrowSize), fill);
+        foreach (List<DrawingPoint> poly in g.Arrows)
+        {
+            canvas.DrawPath(PolyPath(poly), fill);
+        }
+        foreach ((DrawingPoint pos, float rot, string text) in g.Texts)
+        {
+            DrawText(canvas, pos.X, pos.Y, g.TextSize, text, rot, color);
+        }
+    }
 
-        DrawText(canvas, g.TextPosition.X, g.TextPosition.Y, g.TextSize, g.Text, g.TextRotation, color);
+    private static void DrawPolyline(SKCanvas canvas, IReadOnlyList<DrawingPoint> pts, SKPaint paint)
+    {
+        if (pts.Count < 2)
+        {
+            return;
+        }
+        var path = new SKPath();
+        for (int i = 0; i < pts.Count; i++)
+        {
+            if (i == 0)
+            {
+                path.MoveTo(pts[i].X, pts[i].Y);
+            }
+            else
+            {
+                path.LineTo(pts[i].X, pts[i].Y);
+            }
+        }
+        canvas.DrawPath(path, paint);
+        path.Dispose();
+    }
+
+    private static SKPath PolyPath(IReadOnlyList<DrawingPoint> poly)
+    {
+        var path = new SKPath();
+        for (int i = 0; i < poly.Count; i++)
+        {
+            if (i == 0)
+            {
+                path.MoveTo(poly[i].X, poly[i].Y);
+            }
+            else
+            {
+                path.LineTo(poly[i].X, poly[i].Y);
+            }
+        }
+        path.Close();
+        return path;
     }
 
     private void DrawTexts(SKCanvas canvas)
@@ -655,7 +718,7 @@ public class ContourCanvas : Grid
             return;
         }
 
-        if (_tool == CanvasTool.Dimension)
+        if (IsDimensionTool())
         {
             HandleDimensionClick(e.GetPosition(this));
             return;
@@ -685,27 +748,36 @@ public class ContourCanvas : Grid
     private void HandleDimensionClick(System.Windows.Point screen)
     {
         DrawingPoint model = SnapOrRaw(screen);
-        if (_dimFirst == null)
-        {
-            _dimFirst = model;
-        }
-        else if (_dimSecond == null)
-        {
-            _dimSecond = model;
-        }
-        else
+        _dimPoints.Add(model);
+        int required = _dimKind is "Radius" or "Diameter" ? 2 : 3;
+        if (_dimPoints.Count >= required)
         {
             PushUndo();
-            _scene.Dimensions.Add(new DimensionItem
+            var item = new DimensionItem
             {
                 Id = "dim-" + Guid.NewGuid().ToString("N").Substring(0, 8),
-                First = _dimFirst.Value,
-                Second = _dimSecond.Value,
-                LinePosition = model,
+                Kind = _dimKind,
                 TextSize = DefaultTextSize
-            });
-            _dimFirst = null;
-            _dimSecond = null;
+            };
+            if (_dimKind is "Radius" or "Diameter")
+            {
+                item.First = _dimPoints[0];
+                item.Second = _dimPoints[1];
+            }
+            else if (_dimKind is "Angle" or "ArcLength")
+            {
+                item.First = _dimPoints[0];
+                item.Second = _dimPoints[1];
+                item.Third = _dimPoints[2];
+            }
+            else
+            {
+                item.First = _dimPoints[0];
+                item.Second = _dimPoints[1];
+                item.LinePosition = _dimPoints[2];
+            }
+            _scene.Dimensions.Add(item);
+            _dimPoints.Clear();
         }
         _sk.InvalidateVisual();
     }
@@ -773,7 +845,7 @@ public class ContourCanvas : Grid
             _lastMouse = pos;
             _sk.InvalidateVisual();
         }
-        else if (_tool == CanvasTool.Dimension && (_dimFirst != null || _dimSecond != null))
+        else if (IsDimensionTool() && _dimPoints.Count > 0)
         {
             _dimCursor = ScreenToModel(pos);
             _sk.InvalidateVisual();

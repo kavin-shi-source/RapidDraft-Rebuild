@@ -50,17 +50,27 @@ public static class SvgRenderer
 
         sb.Append("  </g>\n");
 
-        // 标注：延伸线、尺寸线、箭头、文字
+        // 标注：线/箭头/弧/文字（通用原语）
         foreach (DimensionGeometry d in dto.Dimensions)
         {
             sb.Append("  <g fill=\"#000000\" stroke=\"#000000\">\n");
-            sb.Append(Line(d.Ext1Start, d.Ext1End, minX, maxY));
-            sb.Append(Line(d.Ext2Start, d.Ext2End, minX, maxY));
-            sb.Append(Line(d.Start, d.End, minX, maxY));
-            sb.Append(Polygon(DimensionGeometry.FilledArrow(d.Start, d.Dir, d.ArrowSize), minX, maxY));
-            sb.Append(Polygon(DimensionGeometry.FilledArrow(d.End, Neg(d.Dir), d.ArrowSize), minX, maxY));
-            sb.Append(Text(d.TextPosition, d.TextRotation, d.Text, d.TextSize, minX, maxY));
+            foreach ((System.Drawing.PointF p1, System.Drawing.PointF p2) in d.Lines)
+            {
+                sb.Append(Line(p1, p2, minX, maxY));
+            }
+            foreach (List<System.Drawing.PointF> arc in d.Arcs)
+            {
+                sb.Append(Polyline(arc, minX, maxY));
+            }
+            foreach (List<System.Drawing.PointF> poly in d.Arrows)
+            {
+                sb.Append(Polygon(poly, minX, maxY));
+            }
             sb.Append("  </g>\n");
+            foreach ((System.Drawing.PointF pos, float rot, string text) in d.Texts)
+            {
+                sb.Append(Text(pos, rot, text, d.TextSize, minX, maxY));
+            }
         }
 
         // 文本
@@ -120,6 +130,18 @@ public static class SvgRenderer
             sb.Append(F(Sx(pts[i], minX))).Append(',').Append(F(Sy(pts[i], maxY)));
         }
         sb.Append("\" fill=\"#000000\" stroke=\"none\"/>\n");
+        return sb.ToString();
+    }
+
+    private static string Polyline(IReadOnlyList<System.Drawing.PointF> pts, float minX, float maxY)
+    {
+        var sb = new StringBuilder("    <polyline points=\"");
+        for (int i = 0; i < pts.Count; i++)
+        {
+            if (i > 0) sb.Append(' ');
+            sb.Append(F(Sx(pts[i], minX))).Append(',').Append(F(Sy(pts[i], maxY)));
+        }
+        sb.Append("\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.05\"/>\n");
         return sb.ToString();
     }
 

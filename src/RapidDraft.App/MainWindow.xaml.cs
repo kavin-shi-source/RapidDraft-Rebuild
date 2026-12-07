@@ -144,6 +144,10 @@ public partial class MainWindow : Window
     {
         SelectTool.IsChecked = tool == CanvasTool.Select;
         DimensionTool.IsChecked = tool == CanvasTool.Dimension;
+        RadiusTool.IsChecked = tool == CanvasTool.Radius;
+        DiameterTool.IsChecked = tool == CanvasTool.Diameter;
+        AngleTool.IsChecked = tool == CanvasTool.Angle;
+        ArcLengthTool.IsChecked = tool == CanvasTool.ArcLength;
         TextTool.IsChecked = tool == CanvasTool.Text;
         LeaderTool.IsChecked = tool == CanvasTool.Leader;
         HatchTool.IsChecked = tool == CanvasTool.Hatch;
@@ -151,6 +155,10 @@ public partial class MainWindow : Window
         StatusText.Text = tool switch
         {
             CanvasTool.Dimension => "标注：点两个测量点，再点一次放置尺寸线。",
+            CanvasTool.Radius => "半径：点圆心，再点弧上一点。",
+            CanvasTool.Diameter => "直径：点圆心，再点弧上一点。",
+            CanvasTool.Angle => "角度：点顶点，再点两条射线的端点。",
+            CanvasTool.ArcLength => "弧长：依次点弧的起点、中点、终点。",
             CanvasTool.Text => "文本：点击放置位置，输入文字。",
             CanvasTool.Leader => "引线：点起点（指向对象），再点文字位置。",
             CanvasTool.Hatch => "填充：点击一个闭合轮廓内部，用十字图案填充。",

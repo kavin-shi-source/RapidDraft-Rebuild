@@ -35,12 +35,22 @@ public static class DxfRenderer
 
         foreach (DimensionGeometry d in dto.Dimensions)
         {
-            AppendLineEntity(sb, d.Ext1Start, d.Ext1End);
-            AppendLineEntity(sb, d.Ext2Start, d.Ext2End);
-            AppendLineEntity(sb, d.Start, d.End);
-            AppendSolidEntity(sb, DimensionGeometry.FilledArrow(d.Start, d.Dir, d.ArrowSize));
-            AppendSolidEntity(sb, DimensionGeometry.FilledArrow(d.End, new PointF(-d.Dir.X, -d.Dir.Y), d.ArrowSize));
-            AppendTextEntity(sb, d.TextPosition, d.TextSize, d.Text, d.TextRotation * 180f / MathF.PI);
+            foreach ((PointF a, PointF b) in d.Lines)
+            {
+                AppendLineEntity(sb, a, b);
+            }
+            foreach (List<PointF> arc in d.Arcs)
+            {
+                AppendPolylineEntity(sb, arc);
+            }
+            foreach (List<PointF> poly in d.Arrows)
+            {
+                AppendSolidEntity(sb, poly);
+            }
+            foreach ((PointF pos, float rot, string text) in d.Texts)
+            {
+                AppendTextEntity(sb, pos, d.TextSize, text, rot * 180f / MathF.PI);
+            }
         }
 
         foreach (TextItem t in dto.Texts)
@@ -84,6 +94,19 @@ public static class DxfRenderer
         sb.Append("10\n").Append(F(rect.Right)).Append("\n20\n").Append(F(rect.Top)).Append('\n');
         sb.Append("10\n").Append(F(rect.Right)).Append("\n20\n").Append(F(rect.Bottom)).Append('\n');
         sb.Append("10\n").Append(F(rect.Left)).Append("\n20\n").Append(F(rect.Bottom)).Append('\n');
+    }
+
+    private static void AppendPolylineEntity(StringBuilder sb, IReadOnlyList<PointF> pts)
+    {
+        if (pts.Count < 2)
+        {
+            return;
+        }
+        sb.Append("0\nLWPOLYLINE\n8\n0\n90\n").Append(pts.Count).Append("\n70\n0\n");
+        foreach (PointF p in pts)
+        {
+            sb.Append("10\n").Append(F(p.X)).Append("\n20\n").Append(F(p.Y)).Append('\n');
+        }
     }
 
     private static void AppendLineEntity(StringBuilder sb, PointF a, PointF b)
