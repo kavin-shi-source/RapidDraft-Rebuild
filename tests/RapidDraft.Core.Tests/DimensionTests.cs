@@ -26,7 +26,7 @@ public class DimensionTests
         Assert.Equal("100 mm", g.Text);
         Assert.True(Close(0, g.Start.X) && Close(50, g.Start.Y));
         Assert.True(Close(100, g.End.X) && Close(50, g.End.Y));
-        Assert.True(Close(50, g.TextPosition.X) && Close(50, g.TextPosition.Y));
+        Assert.True(Close(50, g.TextPosition.X) && Close(50 + item.TextSize * 0.29f, g.TextPosition.Y));
         Assert.True(Close(0, g.TextRotation));          // 水平
     }
 

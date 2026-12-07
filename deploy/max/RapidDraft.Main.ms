@@ -16,6 +16,8 @@ fn dumpRawMesh = (
     if objs.count == 0 do ( return undefined )
     local scriptDir = (getDir #scripts) + "\\RapidDraft\\"
     local meshPath = scriptDir + "rapiddraft-mesh.txt"
+    local oneMm = units.decodeValue "1mm"
+    if oneMm <= 0 do ( return undefined )
     local f = createFile meshPath
     if f == undefined do ( return undefined )
 
@@ -39,7 +41,7 @@ fn dumpRawMesh = (
         format "obj-%\n" oi to:f
         format "% %\n" nv nf to:f
         for i = 1 to nv do (
-            local p = getVert m i
+            local p = (getVert m i) / oneMm
             format "% % %\n" p.x p.y p.z to:f
         )
         for i = 1 to nf do (

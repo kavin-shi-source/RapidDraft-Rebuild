@@ -87,11 +87,11 @@ public sealed class DimensionGeometry
 
         float midX = (g.Start.X + g.End.X) / 2f;
         float midY = (g.Start.Y + g.End.Y) / 2f;
+        g.TextSize = item.TextSize;
         float textOffset = g.TextSize * 0.29f; // ≈ 40 * (Size/140)，文字沿法向偏移、远离放置点
         g.TextPosition = new PointF(midX + g.Normal.X * sign * textOffset, midY + g.Normal.Y * sign * textOffset);
         g.TextRotation = NormalizeTextAngle(MathF.Atan2(g.Dir.Y, g.Dir.X));
-        g.TextSize = item.TextSize;
-        g.ArrowSize = item.TextSize * 0.7f;
+        g.ArrowSize = Math.Min(item.TextSize * 0.7f, len * 0.45f);
         g.Text = item.UserText ?? (g.Value.ToString("0", CultureInfo.InvariantCulture)
                                    + (style.ShowUnit ? " mm" : ""));
 

@@ -67,6 +67,14 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape)
+        {
+            Canvas.CancelCommand();
+            SetTool(CanvasTool.Select);
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.FocusedElement is TextBoxBase) return;
         if (e.Key == Key.Z && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             Canvas.Undo();
@@ -127,8 +135,11 @@ public partial class MainWindow : Window
     /// <summary>直接载入文档对象（供 --mesh 等非 JSON 入口使用）。</summary>
     public void LoadDocument(ContourDocument doc, string name)
     {
-        _document = doc;
         var model = RenderModel.From(doc);
+        if (_document != null && MessageBox.Show("重新导入会替换当前图纸及标注。请先保存需要保留的工程。是否继续？", "RapidDraft", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        _document = doc;
+        _numericLast = null;
+        Canvas.SetScene(new RapidDraft.Core.Annotation.CanvasScene());
         Canvas.SetModel(model);
         Canvas.AddProjectionDimensions(doc);
         Canvas.FitToView();
@@ -159,6 +170,8 @@ public partial class MainWindow : Window
 
     private void GridToggle_Click(object sender, RoutedEventArgs e) => Canvas.SetGridVisible(GridToggle.IsChecked == true);
 
+    private void SnapToggle_Click(object sender, RoutedEventArgs e) => Canvas.SetSnapEnabled(SnapToggle.IsChecked == true);
+
     private void ToolButton_Click(object sender, RoutedEventArgs e)
     {
         var btn = (ToggleButton)sender;
@@ -183,6 +196,7 @@ public partial class MainWindow : Window
         TextTool.IsChecked = tool == CanvasTool.Text;
         LeaderTool.IsChecked = tool == CanvasTool.Leader;
         HatchTool.IsChecked = tool == CanvasTool.Hatch;
+        _numericLast = null;
         Canvas.SetTool(tool);
         StatusText.Text = tool switch
         {
@@ -252,6 +266,7 @@ public partial class MainWindow : Window
         {
             var file = ProjectSerializer.Deserialize(File.ReadAllText(dialog.FileName));
             _document = file.Source;
+            _numericLast = null;
             Canvas.SetScene(file.Scene);
             Canvas.SetModel(RenderModel.From(file.Source));
             Canvas.FitToView();

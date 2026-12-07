@@ -27,6 +27,7 @@
                 <Separator/>
                 <Button x:Name="FitButton" Content="适配视图" Padding="8,2" Click="FitButton_Click"/>
                 <ToggleButton x:Name="GridToggle" Content="网格" Padding="8,2" Click="GridToggle_Click"/>
+                <ToggleButton x:Name="SnapToggle" Content="对象捕捉" IsChecked="True" Padding="8,2" Click="SnapToggle_Click"/>
                 <Separator/>
                 <Button x:Name="ExportButton" Content="导出…" Padding="8,2" Click="ExportButton_Click"/>
                 <Button x:Name="FrameButton" Content="图框" Padding="8,2" Click="FrameButton_Click"/>

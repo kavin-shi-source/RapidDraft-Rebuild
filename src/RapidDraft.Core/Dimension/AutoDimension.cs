@@ -19,6 +19,7 @@ public static class AutoDimension
         float maxX = boxes.Max(b => b.Right);
         float minY = boxes.Min(b => b.Top);
         float maxY = boxes.Max(b => b.Bottom);
+        string prefix = "auto-" + Guid.NewGuid().ToString("N") + "-";
         int id = 0;
 
         if (options.Horizontal)
@@ -26,11 +27,11 @@ public static class AutoDimension
             float y = maxY + options.Offset;
             foreach (RectangleF b in boxes)
             {
-                dims.Add(Horizontal(b.Left, b.Right, y, options.TextSize, "auto-" + id++));
+                if (b.Width > 0.001f) dims.Add(Horizontal(b.Left, b.Right, b.Bottom, y, options.TextSize, prefix + id++));
             }
             if (options.IncludeOverall)
             {
-                dims.Add(Horizontal(minX, maxX, y + options.RowSpacing, options.TextSize, "auto-" + id++));
+                if (maxX - minX > 0.001f) dims.Add(Horizontal(minX, maxX, maxY, y + options.RowSpacing, options.TextSize, prefix + id++));
             }
         }
 
@@ -39,31 +40,31 @@ public static class AutoDimension
             float x = maxX + options.Offset;
             foreach (RectangleF b in boxes)
             {
-                dims.Add(Vertical(b.Top, b.Bottom, x, options.TextSize, "auto-" + id++));
+                if (b.Height > 0.001f) dims.Add(Vertical(b.Top, b.Bottom, b.Right, x, options.TextSize, prefix + id++));
             }
             if (options.IncludeOverall)
             {
-                dims.Add(Vertical(minY, maxY, x + options.RowSpacing, options.TextSize, "auto-" + id++));
+                if (maxY - minY > 0.001f) dims.Add(Vertical(minY, maxY, maxX, x + options.RowSpacing, options.TextSize, prefix + id++));
             }
         }
 
         return dims;
     }
 
-    private static DimensionItem Horizontal(float a, float b, float lineY, float textSize, string id) => new()
+    private static DimensionItem Horizontal(float a, float b, float anchorY, float lineY, float textSize, string id) => new()
     {
         Id = id,
-        First = new PointF(a, 0),
-        Second = new PointF(b, 0),
+        First = new PointF(a, anchorY),
+        Second = new PointF(b, anchorY),
         LinePosition = new PointF(0, lineY),
         TextSize = textSize
     };
 
-    private static DimensionItem Vertical(float a, float b, float lineX, float textSize, string id) => new()
+    private static DimensionItem Vertical(float a, float b, float anchorX, float lineX, float textSize, string id) => new()
     {
         Id = id,
-        First = new PointF(0, a),
-        Second = new PointF(0, b),
+        First = new PointF(anchorX, a),
+        Second = new PointF(anchorX, b),
         LinePosition = new PointF(lineX, 0),
         TextSize = textSize
     };

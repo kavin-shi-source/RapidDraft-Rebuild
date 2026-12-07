@@ -78,6 +78,8 @@ public class ContourCanvas : Grid
     private DrawingPoint? _detailCenter;
     private float _detailRadius;
     private bool _alignFeetMode;
+    private bool _snapEnabled = true;
+    private SnapResult? _snap;
 
     private bool _panning;
     private System.Windows.Point _lastMouse;
@@ -162,6 +164,21 @@ public class ContourCanvas : Grid
         _sk.InvalidateVisual();
     }
 
+    public void SetSnapEnabled(bool enabled)
+    {
+        _snapEnabled = enabled;
+        _snap = null;
+        _sk.InvalidateVisual();
+    }
+
+    public void CancelCommand()
+    {
+        SetTool(CanvasTool.Select);
+        _panning = false;
+        _boxSelecting = false;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+    }
+
     public void SetTool(CanvasTool tool)
     {
         _tool = tool;
@@ -179,6 +196,7 @@ public class ContourCanvas : Grid
         _detailCenter = null;
         _detailRadius = 0f;
         _alignFeetMode = false;
+        _snap = null;
         _sk.InvalidateVisual();
     }
 
@@ -258,7 +276,9 @@ public class ContourCanvas : Grid
         _scene = scene;
         _undo.Clear();
         _redo.Clear();
-        _sk.InvalidateVisual();
+        _selection.Clear();
+        _selectedItems.Clear();
+        SetTool(_tool);
     }
 
     /// <summary>把文档里的投影标注加入画布（Max 侧提供时）。</summary>
@@ -312,7 +332,8 @@ public class ContourCanvas : Grid
         ((float)s.X - _panX) / _zoom,
         (_panY - (float)s.Y) / _zoom);
 
-    private SKMatrix ViewMatrix() => SKMatrix.CreateScaleTranslation(_zoom, -_zoom, _panX, _panY);
+    private SKMatrix ViewMatrix(float scaleX, float scaleY) =>
+        SKMatrix.CreateScaleTranslation(_zoom * scaleX, -_zoom * scaleY, _panX * scaleX, _panY * scaleY);
 
     // ---------- 渲染 ----------
 
@@ -321,8 +342,11 @@ public class ContourCanvas : Grid
         SKCanvas canvas = e.Surface.Canvas;
         canvas.Clear(BackgroundColor);
 
+        // WPF pointer coordinates are DIPs; the Skia surface may be physical pixels.
+        float scaleX = _sk.ActualWidth > 0 ? e.Info.Width / (float)_sk.ActualWidth : 1f;
+        float scaleY = _sk.ActualHeight > 0 ? e.Info.Height / (float)_sk.ActualHeight : 1f;
         canvas.Save();
-        canvas.SetMatrix(ViewMatrix());
+        canvas.SetMatrix(ViewMatrix(scaleX, scaleY));
         DrawGrid(canvas);
         DrawColorPlans(canvas);
         DrawPaths(canvas);
@@ -336,10 +360,22 @@ public class ContourCanvas : Grid
         DrawDetailViews(canvas);
         canvas.Restore();
 
+        canvas.Save();
+        canvas.Scale(scaleX, scaleY);
         if (_boxSelecting && _tool == CanvasTool.Select)
         {
             DrawRubberBand(canvas);
         }
+        if (_snap is SnapResult snap)
+        {
+            SKPoint p = ModelToScreen(snap.Point);
+            using var marker = new SKPaint { Color = new SKColor(90, 230, 130), Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f, IsAntialias = true };
+            canvas.DrawRect(p.X - 5f, p.Y - 5f, 10f, 10f, marker);
+            using var font = new SKFont { Size = 12f };
+            using var label = new SKPaint { Color = marker.Color, IsAntialias = true };
+            canvas.DrawText(snap.Kind.ToString(), p.X + 8f, p.Y - 8f, SKTextAlign.Left, font, label);
+        }
+        canvas.Restore();
     }
 
     private void RebuildPaths()
@@ -717,9 +753,13 @@ public class ContourCanvas : Grid
         {
             return;
         }
-        var boxes = _model.Polylines.Select(rp => PolyBounds(rp.Points)).ToList();
-        var dims = AutoDimension.Generate(boxes, new AutoDimensionOptions());
+        var dims = _model.Polylines.Where(p => !p.HiddenLine && p.Points.Count >= 2)
+            .GroupBy(p => p.View)
+            .SelectMany(view => AutoDimension.Generate(view.GroupBy(p => p.ObjectId)
+                .Select(obj => PolyBounds(obj.SelectMany(p => p.Points).ToList())).ToList(), new AutoDimensionOptions()))
+            .ToList();
         PushUndo();
+        _scene.Dimensions.RemoveAll(d => d.Id.StartsWith("auto-", StringComparison.Ordinal));
         foreach (DimensionItem d in dims)
         {
             _scene.Dimensions.Add(d);
@@ -799,10 +839,11 @@ public class ContourCanvas : Grid
     {
         using var font = new SKFont { Size = size };
         using var paint = new SKPaint { Color = color, IsAntialias = true };
-        float deg = -rotationRad * 180f / MathF.PI;
+        float deg = rotationRad * 180f / MathF.PI;
         canvas.Save();
         canvas.Translate(x, y);
         canvas.RotateDegrees(deg);
+        canvas.Scale(1f, -1f);
         canvas.DrawText(value, 0f, size * 0.35f, SKTextAlign.Center, font, paint);
         canvas.Restore();
     }
@@ -888,22 +929,22 @@ public class ContourCanvas : Grid
 
         if (IsDimensionTool())
         {
-            HandleDimensionClick(SnapOrRaw(e.GetPosition(this)));
+            HandleDimensionClick(ResolvePointer(e.GetPosition(this)));
             return;
         }
         if (_tool == CanvasTool.ContinuousDimension)
         {
-            HandleContinuousClick(SnapOrRaw(e.GetPosition(this)));
+            HandleContinuousClick(ResolvePointer(e.GetPosition(this)));
             return;
         }
         if (_tool == CanvasTool.Text)
         {
-            HandleTextClick(SnapOrRaw(e.GetPosition(this)));
+            HandleTextClick(ResolvePointer(e.GetPosition(this)));
             return;
         }
         if (_tool == CanvasTool.Leader)
         {
-            HandleLeaderClick(SnapOrRaw(e.GetPosition(this)));
+            HandleLeaderClick(ResolvePointer(e.GetPosition(this)));
             return;
         }
         if (_tool == CanvasTool.Hatch)
@@ -925,6 +966,10 @@ public class ContourCanvas : Grid
 
     private void HandleDimensionClick(DrawingPoint model)
     {
+        bool placement = _dimKind == "Aligned" && _dimPoints.Count == 2;
+        if (!placement && _dimPoints.Any(p => Distance(p, model) < 0.001f)) return;
+        if (_dimKind == "ArcLength" && _dimPoints.Count == 2 && !Circle3.TryFit(_dimPoints[0], _dimPoints[1], model, out _, out _)) return;
+        _dimCursor = model;
         _dimPoints.Add(model);
         int required = _dimKind is "Radius" or "Diameter" ? 2 : 3;
         if (_dimPoints.Count >= required)
@@ -1091,19 +1136,9 @@ public class ContourCanvas : Grid
             _lastMouse = pos;
             _sk.InvalidateVisual();
         }
-        else if (IsDimensionTool() && _dimPoints.Count > 0)
+        else if (UsesPointerSnap())
         {
-            _dimCursor = ScreenToModel(pos);
-            _sk.InvalidateVisual();
-        }
-        else if (_tool == CanvasTool.ContinuousDimension && _contLast != null)
-        {
-            _dimCursor = ScreenToModel(pos);
-            _sk.InvalidateVisual();
-        }
-        else if (_tool == CanvasTool.Leader && _leaderPoints.Count > 0)
-        {
-            _dimCursor = ScreenToModel(pos);
+            _dimCursor = ResolvePointer(pos);
             _sk.InvalidateVisual();
         }
     }
@@ -1135,29 +1170,24 @@ public class ContourCanvas : Grid
         }
     }
 
-    private DrawingPoint SnapOrRaw(System.Windows.Point screen)
+    private bool UsesPointerSnap() => IsDimensionTool() ||
+        _tool is CanvasTool.ContinuousDimension or CanvasTool.Text or CanvasTool.Leader;
+
+    private DrawingPoint ResolvePointer(System.Windows.Point screen)
     {
         DrawingPoint raw = ScreenToModel(screen);
-        if (_model == null)
-        {
-            return raw;
-        }
-        float threshold = 8f / _zoom;
-        DrawingPoint best = raw;
-        float bestDist = threshold;
-        foreach (RenderPolyline rp in _model.Polylines)
-        {
-            foreach (DrawingPoint v in rp.Points)
-            {
-                float d = Distance(v, raw);
-                if (d < bestDist)
-                {
-                    bestDist = d;
-                    best = v;
-                }
-            }
-        }
-        return best;
+        // The third aligned-dimension point places the dimension line, not a measurement anchor.
+        bool placement = _tool == CanvasTool.Dimension && _dimPoints.Count == 2;
+        _snap = _snapEnabled && !placement && _model != null
+            ? SnapEngine.Find(_model.Polylines, raw, 8f / _zoom) : null;
+        return _snap?.Point ?? raw;
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _snap = null;
+        _sk.InvalidateVisual();
     }
 
     private void SelectAt(System.Windows.Point screen, bool additive)
@@ -1190,7 +1220,7 @@ public class ContourCanvas : Grid
         {
             for (int i = 0; i < _model.Polylines.Count; i++)
             {
-                float d = DistanceToPolyline(m, _model.Polylines[i].Points);
+                float d = DistanceToPolyline(m, _model.Polylines[i].Points, _model.Polylines[i].Closed);
                 if (d < bestDist)
                 {
                     bestDist = d;
@@ -1388,10 +1418,11 @@ public class ContourCanvas : Grid
         return DrawingRect.FromLTRB(minX, minY, maxX, maxY);
     }
 
-    private static float DistanceToPolyline(DrawingPoint m, IReadOnlyList<DrawingPoint> points)
+    private static float DistanceToPolyline(DrawingPoint m, IReadOnlyList<DrawingPoint> points, bool closed)
     {
         float best = float.MaxValue;
-        for (int i = 0; i < points.Count; i++)
+        int count = closed ? points.Count : points.Count - 1;
+        for (int i = 0; i < count; i++)
         {
             DrawingPoint a = points[i];
             DrawingPoint b = points[(i + 1) % points.Count];
