@@ -11,6 +11,7 @@ using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
 using RapidDraft.Core.Geometry;
+using RapidDraft.Core.Hatch;
 using RapidDraft.Core.Rendering;
 using RapidDraft.Core.Serialization;
 using RapidDraft.Core.Settings;
@@ -218,6 +219,13 @@ public partial class MainWindow : Window
         StatusText.Text=$"已闭合 {Canvas.RepairSelectedPaths()} 条轮廓。";
     }
 
+    private void HatchOptions_Click(object sender,RoutedEventArgs e)
+    {
+        var dialog=new HatchOptionsDialog{Owner=this};
+        if(dialog.ShowDialog()!=true)return;
+        Canvas.SetHatchOptions(dialog.Pattern,dialog.ScaleValue,dialog.RotationValue);SetTool(CanvasTool.Hatch);
+    }
+
     private void FitButton_Click(object sender, RoutedEventArgs e) => Canvas.FitToView();
 
     private void GridToggle_Click(object sender, RoutedEventArgs e) => Canvas.SetGridVisible(GridToggle.IsChecked == true);
@@ -279,7 +287,7 @@ public partial class MainWindow : Window
             CanvasTool.ArcLength => "弧长：依次点弧的起点、中点、终点。",
             CanvasTool.Text => "文本：点击放置位置，输入文字。",
             CanvasTool.Leader => "引线：依次点各折点，右键结束并输入文字。",
-            CanvasTool.Hatch => "填充：点击一个闭合轮廓内部，用十字图案填充。",
+            CanvasTool.Hatch => "填充：点击封闭区域内部，自动识别边界及孔洞。",
             _ => "选择：点击/框选轮廓，右键平移，滚轮缩放。"
         };
     }

@@ -828,46 +828,46 @@ public partial class ContourCanvas : Grid
         }
     }
 
+    private PatPattern _hatchPattern=PatHatchPatterns.Cross(100);
+    private float _hatchScale=1,_hatchRotation;
+    public void SetHatchOptions(PatPattern pattern,float scale,float rotation)
+    { _hatchPattern=pattern.Clone();_hatchScale=scale;_hatchRotation=rotation; }
+
     private void HandleHatchClick(DrawingPoint model)
     {
-        if (_model == null)
+        if(_model==null)return;
+        try
         {
-            return;
+            var region=HatchRegionFinder.Find(_model.Polylines,model);
+            if(region==null){DrawingStatus?.Invoke("未找到闭合区域，请检查或修复边界。");return;}
+            var hatch=new HatchItem{Id="hatch-"+Guid.NewGuid().ToString("N"),Region=region.Outer,Holes=region.Holes,
+                Pattern=_hatchPattern.Clone(),Scale=_hatchScale,Rotation=_hatchRotation,Origin=model};
+            if(!hatch.IsSolid&&hatch.Segments(1).Count==0){DrawingStatus?.Invoke("没有生成填充线，请调整间距。");return;}
+            PushUndo();_scene.Hatches.Add(hatch);_sk.InvalidateVisual();
         }
-        foreach (RenderPolyline rp in _model.Polylines)
-        {
-            if (rp.Closed && rp.Points.Count >= 3 && Polygon.Contains(rp.Points, model))
-            {
-                PushUndo();
-                _scene.Hatches.Add(new HatchItem
-                {
-                    Id = "hatch-" + Guid.NewGuid().ToString("N").Substring(0, 8),
-                    Region = new List<DrawingPoint>(rp.Points),
-                    Pattern = PatHatchPatterns.Cross(100f),
-                    Scale = 1f
-                });
-                _sk.InvalidateVisual();
-                return;
-            }
-        }
+        catch(Exception ex){DrawingStatus?.Invoke("填充失败："+ex.Message);}
     }
 
     private void DrawHatches(SKCanvas canvas)
     {
-        SKColor baseColor = new SKColor(150, 150, 150);
-        foreach (HatchItem h in _scene.Hatches)
+        SKColor baseColor=new SKColor(150,150,150);
+        foreach(var h in _scene.Hatches)
         {
-            SKColor color = _selectedItems.Contains(h.Id) ? SelectionColor : baseColor;
-            using var line = new SKPaint
+            SKColor color=_selectedItems.Contains(h.Id)?SelectionColor:baseColor;
+            using var paint=new SKPaint{Style=h.IsSolid?SKPaintStyle.Fill:SKPaintStyle.Stroke,
+                Color=h.IsSolid?color.WithAlpha(90):color,StrokeWidth=1f/_zoom,IsAntialias=true};
+            if(h.IsSolid)
             {
-                Style = SKPaintStyle.Stroke,
-                Color = color,
-                StrokeWidth = 1f / _zoom,
-                IsAntialias = true
-            };
-            foreach (HatchSegment s in h.Segments(1f))
+                using var path=new SKPath{FillType=SKPathFillType.EvenOdd};
+                AddRing(h.Region);foreach(var hole in h.Holes)AddRing(hole);
+                canvas.DrawPath(path,paint);
+                void AddRing(IReadOnlyList<DrawingPoint> pts)
+                {if(pts.Count<3)return;path.MoveTo(pts[0].X,pts[0].Y);foreach(var p in pts.Skip(1))path.LineTo(p.X,p.Y);path.Close();}
+            }
+            else
             {
-                canvas.DrawLine(s.A.X, s.A.Y, s.B.X, s.B.Y, line);
+                try{foreach(var seg in h.Segments(1))canvas.DrawLine(seg.A.X,seg.A.Y,seg.B.X,seg.B.Y,paint);}
+                catch(InvalidDataException){/* Invalid legacy hatch: export will report it; do not crash rendering. */}
             }
         }
     }
@@ -1481,7 +1481,7 @@ public partial class ContourCanvas : Grid
         // 填充：点在区域内
         foreach (HatchItem h in _scene.Hatches)
         {
-            if (h.Region.Count >= 3 && Polygon.Contains(h.Region, m))
+            if (h.Region.Count >= 3 && h.Contains(m))
             {
                 return h.Id;
             }

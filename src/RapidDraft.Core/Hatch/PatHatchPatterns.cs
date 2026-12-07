@@ -105,7 +105,7 @@ public static class PatHatchPatterns
             bool valid = true;
             foreach (string part in line.Split(','))
             {
-                if (!float.TryParse(part.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float v))
+                if (!float.TryParse(part.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float v) || !float.IsFinite(v))
                 {
                     valid = false;
                     break;

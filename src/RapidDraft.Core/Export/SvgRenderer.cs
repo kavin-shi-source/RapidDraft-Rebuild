@@ -105,6 +105,17 @@ public static class SvgRenderer
         sb.Append("  <g fill=\"none\" stroke=\"#808080\">\n");
         foreach (HatchItem h in dto.Hatches)
         {
+            if(h.IsSolid)
+            {
+                var d=new StringBuilder();
+                foreach(var ring in new[]{h.Region}.Concat(h.Holes))
+                {
+                    for(int i=0;i<ring.Count;i++)d.Append(i==0?"M ":"L ").Append(F(Sx(ring[i],minX))).Append(' ').Append(F(Sy(ring[i],maxY))).Append(' ');
+                    d.Append("Z ");
+                }
+                sb.Append("    <path d=\"").Append(d).Append("\" fill=\"#808080\" fill-rule=\"evenodd\" stroke=\"none\"/>\n");
+                continue;
+            }
             foreach (HatchSegment s in h.Segments(1f))
             {
                 sb.Append(Line(s.A, s.B, minX, maxY));

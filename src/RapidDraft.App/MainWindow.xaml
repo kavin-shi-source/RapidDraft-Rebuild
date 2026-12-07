@@ -25,6 +25,7 @@
                 <ToggleButton x:Name="DetailViewTool" Content="局部详图" Padding="8,2" Tag="DetailView" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="TextTool" Content="文本" Padding="8,2" Tag="Text" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="LeaderTool" Content="引线" Padding="8,2" Tag="Leader" Click="ToolButton_Click"/>
+                <Button Content="填充设置…" Click="HatchOptions_Click"/>
                 <ToggleButton x:Name="HatchTool" Content="填充" Padding="8,2" Tag="Hatch" Click="ToolButton_Click"/>
                 <Separator/>
                 <Button x:Name="FitButton" Content="适配视图" Padding="8,2" Click="FitButton_Click"/>

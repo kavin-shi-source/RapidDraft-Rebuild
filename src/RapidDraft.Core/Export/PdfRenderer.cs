@@ -92,6 +92,12 @@ public static class PdfRenderer
             };
             foreach (HatchItem h in dto.Hatches)
             {
+                if(h.IsSolid)
+                {
+                    using var solid=new SKPaint{Color=new SKColor(128,128,128),Style=SKPaintStyle.Fill,IsAntialias=true};
+                    foreach(var triangle in HatchRegionFinder.Triangles(h)){using var path=PolyPath(triangle);canvas.DrawPath(path,solid);}
+                    continue;
+                }
                 foreach (HatchSegment s in h.Segments(1f))
                 {
                     canvas.DrawLine(s.A.X, s.A.Y, s.B.X, s.B.Y, hatchLine);

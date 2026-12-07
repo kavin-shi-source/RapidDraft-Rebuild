@@ -69,7 +69,10 @@ public static class DxfRenderer
             AddText(points[^1], leader.TextSize, leader.Text, 0);
         }
         foreach (HatchItem hatch in dto.Hatches)
-            foreach (HatchSegment segment in hatch.Segments(1f)) AddLine(segment.A, segment.B);
+        {
+            if(hatch.IsSolid)foreach(var triangle in HatchRegionFinder.Triangles(hatch))AddSolid(triangle);
+            else foreach (HatchSegment segment in hatch.Segments(1f)) AddLine(segment.A, segment.B);
+        }
         foreach (FrameItem frame in dto.Frames)
         {
             AddRectangle(frame.Bounds, 0.5f);
