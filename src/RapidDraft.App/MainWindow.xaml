@@ -19,6 +19,7 @@
                 <ToggleButton x:Name="DiameterTool" Content="直径" Padding="8,2" Tag="Diameter" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="AngleTool" Content="角度" Padding="8,2" Tag="Angle" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="ArcLengthTool" Content="弧长" Padding="8,2" Tag="ArcLength" Click="ToolButton_Click"/>
+                <ToggleButton x:Name="ContinuousTool" Content="连续标注" Padding="8,2" Tag="ContinuousDimension" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="TextTool" Content="文本" Padding="8,2" Tag="Text" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="LeaderTool" Content="引线" Padding="8,2" Tag="Leader" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="HatchTool" Content="填充" Padding="8,2" Tag="Hatch" Click="ToolButton_Click"/>
@@ -29,6 +30,7 @@
                 <Button x:Name="ExportButton" Content="导出…" Padding="8,2" Click="ExportButton_Click"/>
                 <Button x:Name="FrameButton" Content="图框" Padding="8,2" Click="FrameButton_Click"/>
                 <Button x:Name="AutoDimButton" Content="自动标注" Padding="8,2" Click="AutoDimButton_Click"/>
+                <Button x:Name="GeometryCheckButton" Content="几何检查" Padding="8,2" Click="GeometryCheckButton_Click"/>
                 <Button x:Name="AppendButton" Content="追加选择" Padding="8,2" Click="AppendButton_Click"/>
                 <Separator/>
                 <TextBlock Text="图层" VerticalAlignment="Center" Margin="4,0"/>

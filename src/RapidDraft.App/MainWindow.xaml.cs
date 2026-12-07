@@ -148,6 +148,7 @@ public partial class MainWindow : Window
         DiameterTool.IsChecked = tool == CanvasTool.Diameter;
         AngleTool.IsChecked = tool == CanvasTool.Angle;
         ArcLengthTool.IsChecked = tool == CanvasTool.ArcLength;
+        ContinuousTool.IsChecked = tool == CanvasTool.ContinuousDimension;
         TextTool.IsChecked = tool == CanvasTool.Text;
         LeaderTool.IsChecked = tool == CanvasTool.Leader;
         HatchTool.IsChecked = tool == CanvasTool.Hatch;
@@ -155,6 +156,7 @@ public partial class MainWindow : Window
         StatusText.Text = tool switch
         {
             CanvasTool.Dimension => "标注：点两个测量点，再点一次放置尺寸线。",
+            CanvasTool.ContinuousDimension => "连续标注：依次点各点，相邻点自动生成尺寸。",
             CanvasTool.Radius => "半径：点圆心，再点弧上一点。",
             CanvasTool.Diameter => "直径：点圆心，再点弧上一点。",
             CanvasTool.Angle => "角度：点顶点，再点两条射线的端点。",
@@ -266,6 +268,26 @@ public partial class MainWindow : Window
         }
         Canvas.AutoDimensionContent();
         StatusText.Text = "已生成自动标注链。";
+    }
+
+    private void GeometryCheckButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document == null)
+        {
+            StatusText.Text = "没有内容，无法检查。";
+            return;
+        }
+        var model = RenderModel.From(_document);
+        var issues = GeometryChecker.Inspect(model.Polylines);
+        if (issues.Count == 0)
+        {
+            StatusText.Text = "几何检查：未发现问题。";
+            return;
+        }
+        string text = string.Join("\n", issues.Select(i => $"[{i.Category}] {i.Description}"));
+        MessageBox.Show($"发现 {issues.Count} 个问题：\n\n{text}", "几何检查",
+            MessageBoxButton.OK, MessageBoxImage.Warning);
+        StatusText.Text = $"几何检查：发现 {issues.Count} 个问题。";
     }
 
     private async void AppendButton_Click(object sender, RoutedEventArgs e)

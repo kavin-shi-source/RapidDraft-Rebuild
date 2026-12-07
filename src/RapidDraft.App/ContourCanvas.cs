@@ -20,6 +20,7 @@ public enum CanvasTool
 {
     Select,
     Dimension,
+    ContinuousDimension,
     Radius,
     Diameter,
     Angle,
@@ -71,6 +72,7 @@ public class ContourCanvas : Grid
     private string _dimKind = "Aligned";
     private DrawingPoint _dimCursor;
     private DrawingPoint? _leaderStart;
+    private DrawingPoint? _contLast;
 
     private bool _panning;
     private System.Windows.Point _lastMouse;
@@ -165,6 +167,7 @@ public class ContourCanvas : Grid
         };
         _dimPoints.Clear();
         _leaderStart = null;
+        _contLast = null;
         _sk.InvalidateVisual();
     }
 
@@ -385,6 +388,19 @@ public class ContourCanvas : Grid
 
     private void DrawDimensionPreview(SKCanvas canvas)
     {
+        if (_tool == CanvasTool.ContinuousDimension && _contLast != null)
+        {
+            using var contLine = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = ParseColor(_appearance.Dimension, new SKColor(61, 139, 255)),
+                StrokeWidth = 1.5f / _zoom,
+                PathEffect = _dashEffect,
+                IsAntialias = true
+            };
+            canvas.DrawLine(_contLast.Value.X, _contLast.Value.Y, _dimCursor.X, _dimCursor.Y, contLine);
+            return;
+        }
         if (!IsDimensionTool() || _dimPoints.Count == 0)
         {
             return;
@@ -723,6 +739,11 @@ public class ContourCanvas : Grid
             HandleDimensionClick(e.GetPosition(this));
             return;
         }
+        if (_tool == CanvasTool.ContinuousDimension)
+        {
+            HandleContinuousClick(e.GetPosition(this));
+            return;
+        }
         if (_tool == CanvasTool.Text)
         {
             HandleTextClick(e.GetPosition(this));
@@ -778,6 +799,36 @@ public class ContourCanvas : Grid
             }
             _scene.Dimensions.Add(item);
             _dimPoints.Clear();
+        }
+        _sk.InvalidateVisual();
+    }
+
+    private void HandleContinuousClick(System.Windows.Point screen)
+    {
+        DrawingPoint model = SnapOrRaw(screen);
+        if (_contLast == null)
+        {
+            _contLast = model;
+            _dimCursor = model;
+        }
+        else
+        {
+            float dx = model.X - _contLast.Value.X;
+            float dy = model.Y - _contLast.Value.Y;
+            float len = MathF.Sqrt(dx * dx + dy * dy);
+            var normal = len > 1e-6f ? new DrawingPoint(-dy / len, dx / len) : new DrawingPoint(0, 1);
+            var linePos = new DrawingPoint(_contLast.Value.X + normal.X * 500f, _contLast.Value.Y + normal.Y * 500f);
+            PushUndo();
+            _scene.Dimensions.Add(new DimensionItem
+            {
+                Id = "dim-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                Kind = "Aligned",
+                First = _contLast.Value,
+                Second = model,
+                LinePosition = linePos,
+                TextSize = DefaultTextSize
+            });
+            _contLast = model;
         }
         _sk.InvalidateVisual();
     }
@@ -846,6 +897,11 @@ public class ContourCanvas : Grid
             _sk.InvalidateVisual();
         }
         else if (IsDimensionTool() && _dimPoints.Count > 0)
+        {
+            _dimCursor = ScreenToModel(pos);
+            _sk.InvalidateVisual();
+        }
+        else if (_tool == CanvasTool.ContinuousDimension && _contLast != null)
         {
             _dimCursor = ScreenToModel(pos);
             _sk.InvalidateVisual();
