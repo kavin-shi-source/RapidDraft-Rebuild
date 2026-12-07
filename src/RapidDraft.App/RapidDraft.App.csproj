@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\RapidDraft.Core\RapidDraft.Core.csproj" />
+    <ProjectReference Include="..\RapidDraft.Bridge\RapidDraft.Bridge.csproj" />
   </ItemGroup>
 
   <ItemGroup>

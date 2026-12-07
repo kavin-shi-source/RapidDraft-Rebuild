@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RapidDraft.App", "src\Rapid
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RapidDraft.Core.Tests", "tests\RapidDraft.Core.Tests\RapidDraft.Core.Tests.csproj", "{F7A7D478-4596-46DD-975B-A5ED1952C3E2}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RapidDraft.Bridge", "src\RapidDraft.Bridge\RapidDraft.Bridge.csproj", "{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -57,6 +59,18 @@ Global
 		{F7A7D478-4596-46DD-975B-A5ED1952C3E2}.Release|x64.Build.0 = Release|Any CPU
 		{F7A7D478-4596-46DD-975B-A5ED1952C3E2}.Release|x86.ActiveCfg = Release|Any CPU
 		{F7A7D478-4596-46DD-975B-A5ED1952C3E2}.Release|x86.Build.0 = Release|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Debug|x64.Build.0 = Debug|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Debug|x86.Build.0 = Debug|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Release|x64.ActiveCfg = Release|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Release|x64.Build.0 = Release|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Release|x86.ActiveCfg = Release|Any CPU
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -65,5 +79,6 @@ Global
 		{4A8F4D2C-33D9-4FC1-A7FE-A9167F27373E} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{B38F3BA0-8560-41B1-B9EE-88DA28AC1023} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{F7A7D478-4596-46DD-975B-A5ED1952C3E2} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{44B4CF7A-FFAA-4DE5-9140-8B04607B76BB} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

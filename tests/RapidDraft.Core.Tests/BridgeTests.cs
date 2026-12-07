@@ -1,4 +1,4 @@
-using RapidDraft.Core.Bridge;
+using RapidDraft.Bridge;
 using Xunit;
 
 namespace RapidDraft.Core.Tests;
@@ -45,5 +45,41 @@ public class BridgeTests
 
         Assert.Contains("3ds Max", result);
         await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task PipeHost_PollingRoundTrip()
+    {
+        string pipe = "rd-host-" + Guid.NewGuid().ToString("N");
+        using var host = new PipeHost();
+        host.Start(pipe);
+
+        var cts = new CancellationTokenSource();
+        var poller = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                string? id = host.TakeRequest();
+                if (id != null)
+                {
+                    host.SendResponse(id, "{\"source\":\"3ds Max\"}");
+                }
+                else
+                {
+                    await Task.Delay(5);
+                }
+            }
+        });
+
+        string result;
+        using (var client = new BridgeClient(pipe))
+        {
+            await client.ConnectAsync();
+            result = await client.RequestAsync("APPEND");
+        }
+
+        cts.Cancel();
+        await poller;
+        Assert.Contains("3ds Max", result);
     }
 }

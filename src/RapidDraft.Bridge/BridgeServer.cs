@@ -1,11 +1,11 @@
 using System.IO.Pipes;
 using System.Text;
 
-namespace RapidDraft.Core.Bridge;
+namespace RapidDraft.Bridge;
 
 /// <summary>
-/// 命名管道服务端（跑在 3ds Max 侧）：握手 READY、处理 REQ 请求、回 RES。
-/// 每个命令交给 <paramref name="onRequest"/> 处理（command, args → payload，抛异常则回 ERR）。
+/// 命名管道服务端（同步、回调式，供测试与简单场景）：握手 READY、处理 REQ、回 RES。
+/// 每个命令交给 <paramref name="onRequest"/> 处理（command, args → payload，抛异常回 ERR）。
 /// </summary>
 public sealed class BridgeServer
 {
@@ -18,7 +18,6 @@ public sealed class BridgeServer
         _onRequest = onRequest;
     }
 
-    /// <summary>服务一个连接直到客户端断开。</summary>
     public void ServeOne()
     {
         using var server = new NamedPipeServerStream(

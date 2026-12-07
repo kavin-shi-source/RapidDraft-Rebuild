@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\RapidDraft.Core\RapidDraft.Core.csproj" />
+    <ProjectReference Include="..\..\src\RapidDraft.Bridge\RapidDraft.Bridge.csproj" />
   </ItemGroup>
 
   <ItemGroup>

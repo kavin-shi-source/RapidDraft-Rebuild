@@ -1,7 +1,7 @@
 using System.IO.Pipes;
 using System.Text;
 
-namespace RapidDraft.Core.Bridge;
+namespace RapidDraft.Bridge;
 
 /// <summary>命名管道客户端（跑在 WPF 宿主侧）：连接、握手、发请求收响应。</summary>
 public sealed class BridgeClient : IDisposable

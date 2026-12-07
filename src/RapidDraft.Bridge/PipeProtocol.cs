@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace RapidDraft.Core.Bridge;
+namespace RapidDraft.Bridge;
 
 /// <summary>
 /// 命名管道桥协议（tab 分隔 + base64，UTF-8 无 BOM）。
