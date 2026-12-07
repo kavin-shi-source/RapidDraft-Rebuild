@@ -1,4 +1,5 @@
 using System.Drawing;
+using RapidDraft.Core.Geometry;
 
 namespace RapidDraft.Core.Rendering;
 
@@ -14,6 +15,8 @@ public sealed class RenderPolyline
 
     public bool Closed { get; set; }
 
+    public DrawingCurve? Curve { get; set; }
+
     public bool HiddenLine { get; set; }
 
     public List<PointF> Points { get; set; } = new List<PointF>();
@@ -21,6 +24,6 @@ public sealed class RenderPolyline
     public RenderPolyline Clone() => new()
     {
         ObjectId = ObjectId, PathId = PathId, View = View, Closed = Closed,
-        HiddenLine = HiddenLine, Points = new List<PointF>(Points)
+        HiddenLine = HiddenLine, Curve = Curve, Points = new List<PointF>(Points)
     };
 }

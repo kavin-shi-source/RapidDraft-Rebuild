@@ -27,19 +27,24 @@ public static class DrawingPathEditor
         return Create(new[] { a, new PointF(b.X, a.Y), b, new PointF(a.X, b.Y) }, true);
     }
 
-    public static RenderPolyline? Ellipse(PointF center, float radiusX, float radiusY)
+    public static RenderPolyline? Ellipse(PointF center, float radiusX, float radiusY) =>
+        FromCurve(new DrawingCurve(center, radiusX, radiusY, 0, 0, Math.Tau));
+
+    public static RenderPolyline? Arc(PointF start, PointF middle, PointF end)
     {
-        if (!float.IsFinite(radiusX) || !float.IsFinite(radiusY) || radiusX <= 0 || radiusY <= 0) return null;
-        // Limit sagitta to 0.1 mm where the bounded sampling budget permits.
-        double r = Math.Max(radiusX, radiusY);
-        double step = 2 * Math.Acos(Math.Clamp(1 - 0.1 / r, -1, 1));
-        int count = (int)Math.Clamp(Math.Ceiling(Math.Tau / step), 32, 4096);
-        count = Math.Min(4096, (count + 3) / 4 * 4);
-        return Create(Enumerable.Range(0, count).Select(i =>
-        {
-            double angle = Math.Tau * i / count;
-            return new PointF(center.X + (float)(radiusX * Math.Cos(angle)), center.Y + (float)(radiusY * Math.Sin(angle)));
-        }), true);
+        if (!Circle3.TryFit(start, middle, end, out var center, out float radius)) return null;
+        float a = MathF.Atan2(start.Y - center.Y, start.X - center.X);
+        float m = MathF.Atan2(middle.Y - center.Y, middle.X - center.X);
+        float e = MathF.Atan2(end.Y - center.Y, end.X - center.X);
+        return FromCurve(new DrawingCurve(center, radius, radius, 0, a, Circle3.SweepThrough(a,e,m)));
+    }
+
+    private static RenderPolyline? FromCurve(DrawingCurve curve)
+    {
+        if (!curve.IsValid) return null;
+        var path = Create(curve.Sample(), curve.IsFull);
+        if (path != null) path.Curve = curve;
+        return path;
     }
 
     public static void Delete(CanvasScene scene, RenderPolyline path)
@@ -54,11 +59,47 @@ public static class DrawingPathEditor
     {
         var clone = path.Clone();
         clone.Points = clone.Points.Select(transform).ToList();
+        // Unknown arbitrary transforms cannot safely preserve analytic metadata.
+        clone.Curve = null;
         return clone.Points.All(p => float.IsFinite(p.X) && float.IsFinite(p.Y)) ? clone : null;
     }
 
-    public static RenderPolyline? Translated(RenderPolyline path, float dx, float dy) =>
-        Transform(path, p => new PointF(p.X + dx, p.Y + dy));
+    public static RenderPolyline? Translated(RenderPolyline path, float dx, float dy)
+    {
+        var result = Transform(path, p => new PointF(p.X + dx, p.Y + dy));
+        if (result != null && path.Curve is DrawingCurve c)
+            result.Curve = c with { Center = new PointF(c.Center.X + dx, c.Center.Y + dy) };
+        return result;
+    }
+
+    public static RenderPolyline? Rotated(RenderPolyline path, PointF origin, double angle)
+    {
+        PointF Rotate(PointF p)
+        {
+            double x = (double)p.X - origin.X, y = (double)p.Y - origin.Y;
+            return new((float)(origin.X + x*Math.Cos(angle)-y*Math.Sin(angle)),
+                (float)(origin.Y+x*Math.Sin(angle)+y*Math.Cos(angle)));
+        }
+        var result = Transform(path, Rotate);
+        if (result != null && path.Curve is DrawingCurve c)
+            result.Curve = c with { Center = Rotate(c.Center), Rotation = c.Rotation + angle };
+        return result;
+    }
+
+    public static RenderPolyline? Mirrored(RenderPolyline path, PointF a, PointF b)
+    {
+        double dx=(double)b.X-a.X,dy=(double)b.Y-a.Y, len=dx*dx+dy*dy;
+        if (len<=1e-12 || !double.IsFinite(len)) return null;
+        PointF Reflect(PointF p)
+        {
+            double x=(double)p.X-a.X,y=(double)p.Y-a.Y,t=(x*dx+y*dy)/len;
+            return new((float)(a.X+2*t*dx-x),(float)(a.Y+2*t*dy-y));
+        }
+        var result=Transform(path,Reflect);
+        if (result != null && path.Curve is DrawingCurve c)
+            result.Curve=c with { Center=Reflect(c.Center), Rotation=2*Math.Atan2(dy,dx)-c.Rotation, Start=-c.Start, Sweep=-c.Sweep };
+        return result;
+    }
 
     public static void Replace(CanvasScene scene, RenderPolyline path)
     {

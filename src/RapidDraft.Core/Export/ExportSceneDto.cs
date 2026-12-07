@@ -108,6 +108,7 @@ public sealed class ExportSceneDto
             {
                 Points = rp.Points,
                 Closed = rp.Closed,
+                Curve = rp.Curve,
                 CadLayer = layer?.Name ?? DefaultLayer,
                 Width = layer != null ? layer.WidthScale : (rp.HiddenLine ? DefaultWidth * HiddenLineWidthFactor : DefaultWidth),
                 Dashed = layer != null ? layer.Dashed : rp.HiddenLine,

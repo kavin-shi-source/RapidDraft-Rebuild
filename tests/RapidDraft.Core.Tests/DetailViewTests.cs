@@ -32,4 +32,13 @@ public class DetailViewTests
         };
         Assert.Empty(DetailView.Generate(source, new PointF(0, 0), 50f, 2f, new PointF(0, 0)));
     }
+    [Fact]
+    public void CrossingSegmentIsClippedToDetailCircle()
+    {
+        var path=new RenderPolyline {ObjectId="cross",Points=new(){new(-100,0),new(100,0)}};
+        var detail=Assert.Single(DetailView.Generate(new[]{path},new(0,0),50,2,new(500,500)));
+        Assert.Equal(new PointF(400,500),detail.Points[0]);
+        Assert.Equal(new PointF(600,500),detail.Points[^1]);
+        Assert.False(detail.Closed);
+    }
 }

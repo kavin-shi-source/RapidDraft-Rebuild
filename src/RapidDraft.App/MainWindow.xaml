@@ -59,9 +59,12 @@
                 <Button Content="多段线" Tag="DrawPolyline" Click="DrawingTool_Click"/>
                 <Button Content="闭合折线" Click="ClosePolyline_Click"/>
                 <Button Content="矩形" Tag="DrawRectangle" Click="DrawingTool_Click"/>
-                <Button Content="圆（近似）" Tag="DrawCircle" Click="DrawingTool_Click"/>
-                <Button Content="椭圆（近似）" Tag="DrawEllipse" Click="DrawingTool_Click"/>
+                <Button Content="圆" Tag="DrawCircle" Click="DrawingTool_Click"/>
+                <Button Content="椭圆" Tag="DrawEllipse" Click="DrawingTool_Click"/>
+                <Button Content="三点圆弧" Tag="DrawArc" Click="DrawingTool_Click"/>
                 <Separator/>
+                <Button Content="旋转" Tag="RotatePaths" Click="DrawingTool_Click"/>
+                <Button Content="镜像" Tag="MirrorPaths" Click="DrawingTool_Click"/>
                 <Button Content="删除" Click="DeleteGeometry_Click"/>
                 <Button Content="移动" Tag="MovePaths" Click="DrawingTool_Click"/>
                 <Button Content="复制" Tag="CopyPaths" Click="DrawingTool_Click"/>

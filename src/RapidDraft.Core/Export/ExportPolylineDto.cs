@@ -1,4 +1,5 @@
 using System.Drawing;
+using RapidDraft.Core.Geometry;
 
 namespace RapidDraft.Core.Export;
 
@@ -7,6 +8,8 @@ public sealed class ExportPolylineDto
     public List<PointF> Points { get; set; } = new List<PointF>();
 
     public bool Closed { get; set; }
+
+    public DrawingCurve? Curve { get; set; }
 
     public string CadLayer { get; set; } = "0";
 

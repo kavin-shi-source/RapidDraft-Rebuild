@@ -3,7 +3,7 @@ using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Geometry;
 
-public enum SnapKind { Endpoint, Midpoint, Nearest, Intersection, Perpendicular }
+public enum SnapKind { Endpoint, Midpoint, Nearest, Intersection, Perpendicular, Center, Quadrant }
 
 public readonly record struct SnapResult(PointF Point, SnapKind Kind);
 
@@ -17,6 +17,8 @@ public static class SnapEngine
         SnapKind.Nearest => "最近点",
         SnapKind.Intersection => "交点",
         SnapKind.Perpendicular => "垂足",
+        SnapKind.Center => "圆心",
+        SnapKind.Quadrant => "象限点",
         _ => "捕捉点"
     };
 
@@ -30,7 +32,29 @@ public static class SnapEngine
         {
             if (poly.HiddenLine) continue;
             var points = poly.Points;
-            foreach (PointF p in points) Consider(p, SnapKind.Endpoint);
+            var curve = poly.Curve;
+            bool analytic = curve?.IsValid == true;
+            if (analytic)
+            {
+                Consider(curve!.Center, SnapKind.Center);
+                if (!curve.IsFull)
+                {
+                    Consider(curve.At(curve.Start), SnapKind.Endpoint);
+                    Consider(curve.At(curve.Start + curve.Sweep), SnapKind.Endpoint);
+                    Consider(curve.At(curve.Start + curve.Sweep / 2), SnapKind.Midpoint);
+                }
+                for (int q=0;q<4;q++)
+                {
+                    double t=q*Math.PI/2;
+                    if (curve.Contains(t)) Consider(curve.At(t), SnapKind.Quadrant);
+                }
+                if (curve.IsCircle)
+                {
+                    double t=Math.Atan2((double)pointer.Y-curve.Center.Y,(double)pointer.X-curve.Center.X)-curve.Rotation;
+                    if (curve.Contains(t)) Consider(curve.At(t),SnapKind.Nearest);
+                }
+            }
+            else foreach (PointF p in points) Consider(p, SnapKind.Endpoint);
             int count = poly.Closed ? points.Count : points.Count - 1;
             for (int i = 0; i < count; i++)
             {
@@ -38,14 +62,14 @@ public static class SnapEngine
                 float dx = b.X - a.X, dy = b.Y - a.Y;
                 float lengthSquared = dx * dx + dy * dy;
                 if (lengthSquared <= 1e-12f) continue;
-                Consider(new PointF(a.X + dx * 0.5f, a.Y + dy * 0.5f), SnapKind.Midpoint);
+                if (!analytic) Consider(new PointF(a.X + dx * 0.5f, a.Y + dy * 0.5f), SnapKind.Midpoint);
                 float t = Math.Clamp(((pointer.X - a.X) * dx + (pointer.Y - a.Y) * dy) / lengthSquared, 0f, 1f);
                 var closest = new PointF(a.X + t * dx, a.Y + t * dy);
-                Consider(closest, SnapKind.Nearest);
+                if (!analytic || !curve!.IsCircle) Consider(closest, SnapKind.Nearest);
                 float ex = closest.X - pointer.X, ey = closest.Y - pointer.Y;
                 if (ex * ex + ey * ey > tolerance * tolerance) continue;
                 localSegments.Add((a, b));
-                if (reference is PointF origin)
+                if (!analytic && reference is PointF origin)
                 {
                     double vx = (double)b.X - a.X, vy = (double)b.Y - a.Y;
                     double u = (((double)origin.X - a.X) * vx + ((double)origin.Y - a.Y) * vy) / (vx * vx + vy * vy);

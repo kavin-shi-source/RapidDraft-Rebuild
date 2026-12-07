@@ -32,12 +32,13 @@ public partial class ContourCanvas
         _model?.Polylines.Where(path => _selection.Contains(path.PathId)).ToList() ?? new();
 
     private bool IsDrawingTool() => _tool is CanvasTool.DrawLine or CanvasTool.DrawPolyline or
-        CanvasTool.DrawRectangle or CanvasTool.DrawCircle or CanvasTool.DrawEllipse or
+        CanvasTool.DrawRectangle or CanvasTool.DrawCircle or CanvasTool.DrawEllipse or CanvasTool.DrawArc or
+        CanvasTool.RotatePaths or CanvasTool.MirrorPaths or
         CanvasTool.MovePaths or CanvasTool.CopyPaths or CanvasTool.PastePaths;
 
     public bool CanStartDrawingTool(CanvasTool tool) => tool switch
     {
-        CanvasTool.MovePaths or CanvasTool.CopyPaths => SelectedPaths().Count > 0,
+        CanvasTool.MovePaths or CanvasTool.CopyPaths or CanvasTool.RotatePaths or CanvasTool.MirrorPaths => SelectedPaths().Count > 0,
         CanvasTool.PastePaths => _clipboardPaths.Count > 0,
         _ => true
     };
@@ -99,6 +100,25 @@ public partial class ContourCanvas
             return;
         }
         var first = _drawingPoints[0];
+        if (_tool == CanvasTool.DrawArc)
+        {
+            if (_drawingPoints.Count == 1) { _drawingPoints.Add(point); _sk.InvalidateVisual(); return; }
+            var arc = DrawingPathEditor.Arc(first, _drawingPoints[1], point);
+            if (arc != null) CommitDrawnPath(arc);
+            else DrawingStatus?.Invoke("三点共线或圆弧无效，请重新选择终点。");
+            return;
+        }
+        if (_tool is CanvasTool.RotatePaths or CanvasTool.MirrorPaths)
+        {
+            var targets = SelectedPaths();
+            var transformed = targets.Select(p => TransformForTool(p, first, point)).ToList();
+            if (transformed.Count == 0 || transformed.Any(p => p == null)) return;
+            PushUndo();
+            foreach (var path in transformed) DrawingPathEditor.Replace(_scene, path!);
+            _drawingPoints.Clear(); _snap = null; RefreshGeometry();
+            DrawingStatus?.Invoke("已变换选中轮廓，请复核关联标注。");
+            return;
+        }
         if (_tool is CanvasTool.MovePaths or CanvasTool.CopyPaths)
         {
             var targets = SelectedPaths().Select(p => (p, DrawingPathEditor.LayerOf(_scene, p))).ToList();
@@ -108,6 +128,13 @@ public partial class ContourCanvas
         var path = BuildDrawingPath(first, point);
         if (path != null) CommitDrawnPath(path);
     }
+
+    private RenderPolyline? TransformForTool(RenderPolyline path, DrawingPoint a, DrawingPoint b) => _tool switch
+    {
+        CanvasTool.RotatePaths => DrawingPathEditor.Rotated(path,a,Math.Atan2((double)b.Y-a.Y,(double)b.X-a.X)),
+        CanvasTool.MirrorPaths => DrawingPathEditor.Mirrored(path,a,b),
+        _ => DrawingPathEditor.Translated(path,b.X-a.X,b.Y-a.Y)
+    };
 
     private RenderPolyline? BuildDrawingPath(DrawingPoint a, DrawingPoint b) => _tool switch
     {
@@ -154,10 +181,14 @@ public partial class ContourCanvas
         }
         if (_drawingPoints.Count == 0) return;
         var first = _drawingPoints[0];
-        if (_tool is CanvasTool.MovePaths or CanvasTool.CopyPaths)
+        if (_tool is CanvasTool.MovePaths or CanvasTool.CopyPaths or CanvasTool.RotatePaths or CanvasTool.MirrorPaths)
         {
-            foreach (var path in SelectedPaths())
-                DrawPath(DrawingPathEditor.Translated(path, _dimCursor.X - first.X, _dimCursor.Y - first.Y));
+            foreach (var path in SelectedPaths()) DrawPath(TransformForTool(path,first,_dimCursor));
+        }
+        else if (_tool == CanvasTool.DrawArc)
+        {
+            if (_drawingPoints.Count == 2) DrawPath(DrawingPathEditor.Arc(first,_drawingPoints[1],_dimCursor));
+            else DrawPolyline(canvas,new[] {first,_dimCursor},paint);
         }
         else if (_tool == CanvasTool.DrawPolyline)
             DrawPolyline(canvas, _drawingPoints.Append(_dimCursor).ToList(), paint);

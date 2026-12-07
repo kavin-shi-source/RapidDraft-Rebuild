@@ -8,6 +8,7 @@ using netDxf.Units;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Hatch;
+using RapidDraft.Core.Geometry;
 using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Export;
@@ -45,7 +46,10 @@ public static class DxfRenderer
         foreach (ColorPlanTriangle triangle in dto.ColorPlans)
             AddSolid(new[] { triangle.P1, triangle.P2, triangle.P3 });
         foreach (ExportPolylineDto polyline in dto.Polylines)
-            AddPolyline(polyline.Points, polyline.Closed, polyline.Width, polyline.CadLayer, polyline.Dashed);
+        {
+            if (polyline.Curve is DrawingCurve curve && curve.IsValid) AddCurve(curve, polyline);
+            else AddPolyline(polyline.Points, polyline.Closed, polyline.Width, polyline.CadLayer, polyline.Dashed);
+        }
         foreach (DimensionGeometry dimension in dto.Dimensions)
         {
             foreach (var (a, b) in dimension.Lines) AddLine(a, b);
@@ -90,6 +94,28 @@ public static class DxfRenderer
                 layers.Add(name, layer);
             }
             return layer;
+        }
+
+        void AddCurve(DrawingCurve c, ExportPolylineDto style)
+        {
+            EntityObject entity;
+            const double deg = 180.0 / Math.PI;
+            if (c.IsFull && c.IsCircle) entity = new Circle(ToVector(c.Center), c.RadiusX);
+            else if (c.IsFull)
+            {
+                double rotation = c.Rotation + (c.RadiusY > c.RadiusX ? Math.PI / 2 : 0);
+                entity = new Ellipse(ToVector(c.Center), 2*Math.Max(c.RadiusX,c.RadiusY), 2*Math.Min(c.RadiusX,c.RadiusY))
+                { Rotation = rotation * deg };
+            }
+            else
+            {
+                double start = c.Rotation + c.Start, end = start + c.Sweep;
+                if (c.Sweep < 0) (start,end) = (end,start);
+                entity = new Arc(ToVector(c.Center), c.RadiusX, start*deg, end*deg);
+            }
+            entity.Layer = ResolveLayer(style.CadLayer);
+            entity.Linetype = style.Dashed ? Linetype.Dashed : Linetype.Continuous;
+            document.Entities.Add(entity);
         }
 
         void AddPolyline(IReadOnlyList<PointF> points, bool closed = false, float width = 0f, string layerName = "0", bool dashed = false)
