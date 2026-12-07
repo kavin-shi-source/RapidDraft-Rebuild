@@ -53,6 +53,7 @@ public static class DrawingPathEditor
         if (index >= 0) scene.DrawnPaths.RemoveAt(index);
         else scene.PathEdits[path.PathId] = null;
         scene.LayerAssignments.Remove(path.PathId);
+        scene.Groups.Remove(path.PathId);
     }
 
     public static RenderPolyline? Transform(RenderPolyline path, Func<PointF, PointF> transform)

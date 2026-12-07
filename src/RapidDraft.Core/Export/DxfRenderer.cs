@@ -48,7 +48,7 @@ public static class DxfRenderer
         foreach (ExportPolylineDto polyline in dto.Polylines)
         {
             if (polyline.Curve is DrawingCurve curve && curve.IsValid) AddCurve(curve, polyline);
-            else AddPolyline(polyline.Points, polyline.Closed, polyline.Width, polyline.CadLayer, polyline.Dashed);
+            else AddPolyline(polyline.Points, polyline.Closed, polyline.Width, polyline.CadLayer, polyline.Dashed,polyline);
         }
         foreach (DimensionGeometry dimension in dto.Dimensions)
         {
@@ -114,11 +114,18 @@ public static class DxfRenderer
                 entity = new Arc(ToVector(c.Center), c.RadiusX, start*deg, end*deg);
             }
             entity.Layer = ResolveLayer(style.CadLayer);
+            ApplyLayerStyle(entity.Layer,style);
             entity.Linetype = style.Dashed ? Linetype.Dashed : Linetype.Continuous;
             document.Entities.Add(entity);
         }
 
-        void AddPolyline(IReadOnlyList<PointF> points, bool closed = false, float width = 0f, string layerName = "0", bool dashed = false)
+        void ApplyLayerStyle(Layer layer,ExportPolylineDto style)
+        {
+            if(ExportLayerInfo.TryRgb(style.ColorHex,out byte r,out byte g,out byte b))layer.Color=new AciColor(r,g,b);
+            layer.IsLocked=style.Locked;
+        }
+
+        void AddPolyline(IReadOnlyList<PointF> points, bool closed = false, float width = 0f, string layerName = "0", bool dashed = false,ExportPolylineDto? style=null)
         {
             if (points.Count < 2) return;
             int count = points.Count;
@@ -138,6 +145,7 @@ public static class DxfRenderer
                 Linetype = dashed ? Linetype.Dashed : Linetype.Continuous
             };
             entity.SetConstantWidth(width);
+            if(style!=null)ApplyLayerStyle(entity.Layer,style);
             document.Entities.Add(entity);
         }
 

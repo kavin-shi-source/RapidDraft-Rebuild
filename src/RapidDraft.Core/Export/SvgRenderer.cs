@@ -54,6 +54,8 @@ public static class SvgRenderer
             {
                 sb.Append(" stroke-dasharray=\"").Append(F(p.Width * 2f)).Append(',').Append(F(p.Width * 1.5f)).Append('"');
             }
+            if(ExportLayerInfo.TryRgb(p.ColorHex,out _,out _,out _))sb.Append(" stroke=\"").Append(p.ColorHex).Append('"');
+            if(p.Fade<100)sb.Append(" stroke-opacity=\"").Append(F(Math.Clamp(p.Fade/100f,0,1))).Append('"');
             sb.Append("/>\n");
         }
 

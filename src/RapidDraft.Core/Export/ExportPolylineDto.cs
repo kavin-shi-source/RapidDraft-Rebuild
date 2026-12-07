@@ -18,4 +18,6 @@ public sealed class ExportPolylineDto
     public bool Dashed { get; set; }
 
     public float Fade { get; set; } = 100f;
+    public string ColorHex { get; set; } = "";
+    public bool Locked { get; set; }
 }

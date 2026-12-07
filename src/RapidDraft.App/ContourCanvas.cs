@@ -6,6 +6,7 @@ using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Geometry;
+using RapidDraft.Core.Export;
 using RapidDraft.Core.Hatch;
 using RapidDraft.Core.Rendering;
 using RapidDraft.Core.Settings;
@@ -124,6 +125,7 @@ public partial class ContourCanvas : Grid
         {
             _scene.LayerAssignments[id] = layerId;
         }
+        RefreshGeometry();
     }
 
     // ---------- 撤销 / 重做 ----------
@@ -422,6 +424,7 @@ public partial class ContourCanvas : Grid
     public void SetScene(CanvasScene scene)
     {
         _scene = scene;
+        DrawingLayersChanged?.Invoke();
         _undo.Clear();
         _redo.Clear();
         _selection.Clear();
@@ -660,7 +663,13 @@ public partial class ContourCanvas : Grid
         for (int i = 0; i < _paths.Count; i++)
         {
             bool selected = _selection.Contains(_ids[i]);
+            var layer=LayerLibrary.Resolve(_model.Polylines[i],_scene,ActiveLayers);
             SKPaint stroke = _hidden[i] ? hidden : solid;
+            var color=_hidden[i]?ParseColor(_appearance.HiddenLine,new SKColor(138,138,138)):ParseColor(_appearance.Outline,SKColors.White);
+            if(layer!=null&&ExportLayerInfo.TryRgb(layer.ColorHex,out byte r,out byte g,out byte b))color=new SKColor(r,g,b);
+            stroke.Color=color.WithAlpha((byte)Math.Clamp(Math.Round((layer?.Fade??100f)*2.55),0,255));
+            stroke.StrokeWidth=(layer!=null?Math.Clamp(layer.WidthScale/0.2f,0.75f,5f):1f)/_zoom;
+            stroke.PathEffect=(layer?.Dashed??_hidden[i])?_dashEffect:null;
             canvas.DrawPath(_paths[i], stroke);
             if (selected)
             {
@@ -1416,6 +1425,7 @@ public partial class ContourCanvas : Grid
         {
             for (int i = 0; i < _model.Polylines.Count; i++)
             {
+                if(IsLocked(_model.Polylines[i]))continue;
                 float d = DistanceToPolyline(m, _model.Polylines[i].Points, _model.Polylines[i].Closed);
                 if (d < bestDist)
                 {
@@ -1431,10 +1441,7 @@ public partial class ContourCanvas : Grid
         }
         if (polyId != null)
         {
-            if (!_selection.Add(polyId))
-            {
-                _selection.Remove(polyId);
-            }
+            SelectPathGroup(polyId,additive);
         }
     }
 
@@ -1597,9 +1604,10 @@ public partial class ContourCanvas : Grid
                 DrawingRect bbox = PolyBounds(_model.Polylines[i].Points);
                 var path = _model.Polylines[i];
                 var window = DrawingRect.FromLTRB(minX, minY, maxX, maxY);
+                if(IsLocked(path))continue;
                 if (crossing ? PathIntersects(path, window) :
                     bbox.Left >= minX && bbox.Right <= maxX && bbox.Top >= minY && bbox.Bottom <= maxY)
-                    _selection.Add(path.PathId);
+                    AddGroupSelection(path.PathId);
             }
         }
     }

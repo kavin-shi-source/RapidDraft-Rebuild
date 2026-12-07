@@ -48,6 +48,7 @@
                 <Separator/>
                 <TextBlock Text="图层" VerticalAlignment="Center" Margin="4,0"/>
                 <ComboBox x:Name="LayerCombo" Width="80" VerticalAlignment="Center"/>
+                <Button Content="图层管理…" Click="LayerManager_Click"/>
                 <Button x:Name="AssignLayerButton" Content="分配到选中" Padding="8,2" Click="AssignLayerButton_Click"/>
                 <Separator/>
                 <ComboBox x:Name="AlignCombo" Width="90" VerticalAlignment="Center"/>
@@ -79,6 +80,8 @@
                 <Button Content="延伸直线" Tag="ExtendPath" Click="DrawingTool_Click"/>
                 <Button Content="拉伸端点" Tag="StretchPath" Click="DrawingTool_Click"/>
                 <Button Content="合并折线" Click="JoinPaths_Click"/>
+                <Button Content="编组" Tag="group" Click="GroupPaths_Click"/>
+                <Button Content="解组" Tag="ungroup" Click="GroupPaths_Click"/>
                 <Button Content="圆角" Tag="fillet" Click="CornerPaths_Click"/>
                 <Button Content="倒角" Tag="chamfer" Click="CornerPaths_Click"/>
                 <Button Content="闭合修复" Click="RepairPaths_Click"/>

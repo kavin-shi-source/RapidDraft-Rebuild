@@ -22,14 +22,17 @@ public partial class ContourCanvas
 
     private void RefreshGeometry()
     {
-        _model = (_sourceModel ?? new RenderModel()).WithEdits(_scene);
+        _model = (_sourceModel ?? new RenderModel()).WithEdits(_scene).VisibleLayers(_scene,ActiveLayers);
+        var allowed=_model.Polylines.Where(p=>!IsLocked(p)).Select(p=>p.PathId).ToHashSet();
+        _selection.RemoveWhere(id=>!allowed.Contains(id));
+        DrawingLayersChanged?.Invoke();
         _bounds = _model.Bounds;
         RebuildPaths();
         _sk.InvalidateVisual();
     }
 
     private List<RenderPolyline> SelectedPaths() =>
-        _model?.Polylines.Where(path => _selection.Contains(path.PathId)).ToList() ?? new();
+        _model?.Polylines.Where(path => _selection.Contains(path.PathId) && !IsLocked(path)).ToList() ?? new();
 
     private bool IsDrawingTool() => _tool is CanvasTool.DrawLine or CanvasTool.DrawPolyline or
         CanvasTool.DrawRectangle or CanvasTool.DrawCircle or CanvasTool.DrawEllipse or CanvasTool.DrawArc or

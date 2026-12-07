@@ -252,6 +252,12 @@ public static class PdfRenderer
         return path;
     }
 
+    private static SKColor PaperColor(ExportPolylineDto p)
+    {
+        ExportLayerInfo.TryRgb(p.ColorHex,out byte r,out byte g,out byte b);
+        return new SKColor(r,g,b,(byte)Math.Clamp(Math.Round(p.Fade*2.55),0,255));
+    }
+
     private static void DrawPolyline(SKCanvas canvas, ExportPolylineDto p, float modelToPaper)
     {
         using var path = new SKPath();
@@ -275,7 +281,7 @@ public static class PdfRenderer
         using var paint = new SKPaint
         {
             Style = SKPaintStyle.Stroke,
-            Color = SKColors.Black,
+            Color = PaperColor(p),
             StrokeWidth = Math.Max(p.Width, 0.18f) / modelToPaper,
             IsAntialias = true,
             StrokeJoin = SKStrokeJoin.Round

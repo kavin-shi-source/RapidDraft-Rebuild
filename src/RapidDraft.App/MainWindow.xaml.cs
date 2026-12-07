@@ -34,9 +34,10 @@ public partial class MainWindow : Window
         if (!_dimensionStyle.IsValid()) _dimensionStyle = new DimensionStyle();
         Canvas.SetDimensionStyle(_dimensionStyle);
         _layers = LayerLibrary.Load();
-        LayerCombo.ItemsSource = _layers;
+        Canvas.DrawingLayersChanged += RefreshLayerCombo;
         LayerCombo.DisplayMemberPath = "Name";
-        LayerCombo.SelectedIndex = 0;
+        Canvas.SetLayerDefaults(_layers);
+        RefreshLayerCombo();
         PopulateAlignCombo();
         PreviewKeyDown += Window_PreviewKeyDown;
         Canvas.DimensionTextEditRequested += EditDimensionText;
@@ -347,6 +348,28 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK, MessageBoxImage.Error);
             StatusText.Text = "打开失败";
         }
+    }
+
+    private void RefreshLayerCombo()
+    {
+        var selected=(LayerCombo.SelectedItem as ExportLayerInfo)?.Id;
+        var layers=Canvas.ActiveLayers;
+        if(ReferenceEquals(LayerCombo.ItemsSource,layers))return;
+        LayerCombo.ItemsSource=layers;
+        LayerCombo.SelectedItem=layers.FirstOrDefault(l=>l.Id==selected)??layers.FirstOrDefault();
+    }
+
+    private void LayerManager_Click(object sender,RoutedEventArgs e)
+    {
+        if(_document==null)LoadDocument(new ContourDocument{Unit="mm",Source="手工绘图"},"空白图纸");
+        var dialog=new LayerManagerDialog(Canvas.ActiveLayers,Canvas.Scene.LayerAssignments.Values){Owner=this};
+        if(dialog.ShowDialog()==true&&Canvas.UpdateLayerDefinitions(dialog.Layers))StatusText.Text="已更新图层，随工程保存。";
+    }
+
+    private void GroupPaths_Click(object sender,RoutedEventArgs e)
+    {
+        bool ungroup=(string)((Button)sender).Tag=="ungroup";
+        StatusText.Text=Canvas.GroupSelected(ungroup)?(ungroup?"已解组。":"已编组。"):"请选择轮廓。";
     }
 
     private void AssignLayerButton_Click(object sender, RoutedEventArgs e)

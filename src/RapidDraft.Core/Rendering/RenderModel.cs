@@ -2,6 +2,7 @@ using System.Drawing;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Geometry;
 using RapidDraft.Core.Annotation;
+using RapidDraft.Core.Export;
 
 namespace RapidDraft.Core.Rendering;
 
@@ -172,6 +173,17 @@ public sealed class RenderModel
             else { x0 = Math.Min(x0, p.X); y0 = Math.Min(y0, p.Y); x1 = Math.Max(x1, p.X); y1 = Math.Max(y1, p.Y); }
         }
         if (any) result.Bounds = RectangleF.FromLTRB(x0, y0, x1, y1);
+        return result;
+    }
+
+    public RenderModel VisibleLayers(CanvasScene? scene,IReadOnlyList<ExportLayerInfo> layers)
+    {
+        if(scene==null||!layers.Any(l=>!l.Visible))return this;
+        var result=new RenderModel();
+        result.Polylines.AddRange(Polylines.Where(p=>LayerLibrary.Resolve(p,scene,layers)?.Visible!=false));
+        result.ColorPlans.AddRange(ColorPlans);
+        var points=result.Polylines.SelectMany(p=>p.Points).Concat(ColorPlans.SelectMany(t=>new[]{t.P1,t.P2,t.P3})).ToList();
+        if(points.Count>0)result.Bounds=RectangleF.FromLTRB(points.Min(p=>p.X),points.Min(p=>p.Y),points.Max(p=>p.X),points.Max(p=>p.Y));
         return result;
     }
 

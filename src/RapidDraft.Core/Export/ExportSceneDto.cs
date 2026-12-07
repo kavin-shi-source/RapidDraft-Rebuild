@@ -95,7 +95,8 @@ public sealed class ExportSceneDto
         DimensionStyle? dimensionStyle = null,
         IReadOnlyList<ExportLayerInfo>? layers = null)
     {
-        model = model.WithEdits(scene);
+        layers=LayerLibrary.Effective(scene,layers);
+        model = model.WithEdits(scene).VisibleLayers(scene,layers);
         var dto = new ExportSceneDto { Bounds = model.Bounds };
         foreach (ColorPlanTriangle t in model.ColorPlans)
         {
@@ -103,7 +104,7 @@ public sealed class ExportSceneDto
         }
         foreach (RenderPolyline rp in model.Polylines)
         {
-            ExportLayerInfo? layer = ResolveLayer(rp, scene, layers);
+            ExportLayerInfo? layer = LayerLibrary.Resolve(rp,scene,layers);
             dto.Polylines.Add(new ExportPolylineDto
             {
                 Points = rp.Points,
@@ -112,7 +113,9 @@ public sealed class ExportSceneDto
                 CadLayer = layer?.Name ?? DefaultLayer,
                 Width = layer != null ? layer.WidthScale : (rp.HiddenLine ? DefaultWidth * HiddenLineWidthFactor : DefaultWidth),
                 Dashed = layer != null ? layer.Dashed : rp.HiddenLine,
-                Fade = layer?.Fade ?? FullFade
+                Fade = layer?.Fade ?? FullFade,
+                ColorHex = layer?.ColorHex ?? "",
+                Locked = layer?.Locked ?? false
             });
         }
 
@@ -147,23 +150,4 @@ public sealed class ExportSceneDto
         return dto;
     }
 
-    private static ExportLayerInfo? ResolveLayer(
-        RenderPolyline rp,
-        CanvasScene? scene,
-        IReadOnlyList<ExportLayerInfo>? layers)
-    {
-        if (scene != null && layers != null &&
-            (scene.LayerAssignments.TryGetValue(rp.PathId, out string? layerId) ||
-             scene.LayerAssignments.TryGetValue(rp.ObjectId, out layerId)))
-        {
-            foreach (ExportLayerInfo l in layers)
-            {
-                if (string.Equals(l.Id, layerId, StringComparison.OrdinalIgnoreCase))
-                {
-                    return l;
-                }
-            }
-        }
-        return null;
-    }
 }
