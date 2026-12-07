@@ -183,7 +183,7 @@ public partial class MainWindow : Window
 
     private void StartDrawingTool(CanvasTool tool)
     {
-        if (!Canvas.CanStartDrawingTool(tool)) { StatusText.Text = "请先选中轮廓或复制轮廓。"; return; }
+        if (!Canvas.CanStartDrawingTool(tool)) { StatusText.Text = "请先选择适合该命令的轮廓；修剪、延伸、拉伸、偏移需要一条独立直线。"; return; }
         if (_document == null) LoadDocument(new ContourDocument { Unit = "mm", Source = "手工绘图" }, "空白图纸");
         SetTool(tool);
         Canvas.Focus();
@@ -193,6 +193,29 @@ public partial class MainWindow : Window
     private void ClosePolyline_Click(object sender, RoutedEventArgs e) => Canvas.FinishDrawingPolyline(true);
     private void CopyClipboard_Click(object sender, RoutedEventArgs e) => StatusText.Text = Canvas.CopyGeometryToClipboard() ? "已复制轮廓。" : "请先选择轮廓。";
     private void DeleteGeometry_Click(object sender, RoutedEventArgs e) { Canvas.DeleteSelected(); StatusText.Text = "已删除选中内容；请复核关联标注及填充。"; }
+
+    private void JoinPaths_Click(object sender, RoutedEventArgs e)
+    {
+        SetTool(CanvasTool.Select);
+        StatusText.Text = Canvas.JoinSelectedPaths() ? "已合并轮廓。" : "无法合并：请选择同一视图、同一图层、端点相接且无分叉的开放折线。";
+    }
+
+    private void CornerPaths_Click(object sender, RoutedEventArgs e)
+    {
+        SetTool(CanvasTool.Select);
+        bool fillet = (string)((Button)sender).Tag == "fillet";
+        var dialog = new TextInputDialog(fillet ? "输入圆角半径（mm）" : "输入等距倒角长度（mm）", "100", "选择两条共端点直线；两条线须属于同一视图和图层。") { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        StatusText.Text = DimensionDialogFields.TryNumber(dialog.Value,out float amount) && Canvas.CornerSelected(amount,fillet)
+            ? "已完成角部编辑。" : "无法生成角部：请检查直线连接、图层或尺寸。";
+    }
+
+    private void RepairPaths_Click(object sender, RoutedEventArgs e)
+    {
+        SetTool(CanvasTool.Select);
+        if (MessageBox.Show("将选中的首尾相距不超过 1mm 的开放折线闭合；可能改变有意保留的小间隙。是否继续？","几何修复",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
+        StatusText.Text=$"已闭合 {Canvas.RepairSelectedPaths()} 条轮廓。";
+    }
 
     private void FitButton_Click(object sender, RoutedEventArgs e) => Canvas.FitToView();
 
@@ -237,6 +260,10 @@ public partial class MainWindow : Window
             CanvasTool.DrawArc => "圆弧：依次选择起点、中间点、终点。",
             CanvasTool.RotatePaths => "旋转：选择旋转中心，再选角度方向（相对世界 X 正轴）。",
             CanvasTool.MirrorPaths => "镜像：选取镜像轴上的两点（替换原轮廓）。",
+            CanvasTool.OffsetPath => "偏移：点击平行线经过的位置，保留原线。",
+            CanvasTool.TrimPath => "修剪：点目标线要裁去的一端，再点交叉边界直线。",
+            CanvasTool.ExtendPath => "延伸：点需要延伸的一端，再点边界直线。",
+            CanvasTool.StretchPath => "拉伸端点：选择端点，再点新位置。",
             CanvasTool.MovePaths => "移动：指定基点及目标点。",
             CanvasTool.CopyPaths => "复制：指定基点及目标点。",
             CanvasTool.PastePaths => "粘贴：点击放置位置。",

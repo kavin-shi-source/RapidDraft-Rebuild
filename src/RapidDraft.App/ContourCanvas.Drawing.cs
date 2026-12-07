@@ -33,12 +33,13 @@ public partial class ContourCanvas
 
     private bool IsDrawingTool() => _tool is CanvasTool.DrawLine or CanvasTool.DrawPolyline or
         CanvasTool.DrawRectangle or CanvasTool.DrawCircle or CanvasTool.DrawEllipse or CanvasTool.DrawArc or
-        CanvasTool.RotatePaths or CanvasTool.MirrorPaths or
+        CanvasTool.RotatePaths or CanvasTool.MirrorPaths or CanvasTool.OffsetPath or CanvasTool.TrimPath or CanvasTool.ExtendPath or CanvasTool.StretchPath or
         CanvasTool.MovePaths or CanvasTool.CopyPaths or CanvasTool.PastePaths;
 
     public bool CanStartDrawingTool(CanvasTool tool) => tool switch
     {
         CanvasTool.MovePaths or CanvasTool.CopyPaths or CanvasTool.RotatePaths or CanvasTool.MirrorPaths => SelectedPaths().Count > 0,
+        CanvasTool.OffsetPath or CanvasTool.TrimPath or CanvasTool.ExtendPath or CanvasTool.StretchPath => SelectedPaths().Count == 1 && PathEditingOperations.IsLine(SelectedPaths()[0]),
         CanvasTool.PastePaths => _clipboardPaths.Count > 0,
         _ => true
     };
@@ -81,6 +82,7 @@ public partial class ContourCanvas
     {
         if (!float.IsFinite(point.X) || !float.IsFinite(point.Y)) return;
         _dimCursor = point;
+        if (IsLineEditTool()) { HandleLineEdit(point); return; }
         if (_tool == CanvasTool.PastePaths)
         {
             CommitTransform(_clipboardPaths, _clipboardOrigin, point, true);
@@ -173,6 +175,11 @@ public partial class ContourCanvas
         if (!IsDrawingTool()) return;
         using var paint = new SKPaint { Color = new SKColor(93, 215, 177), Style = SKPaintStyle.Stroke,
             StrokeWidth = 1.2f / _zoom, IsAntialias = true };
+        if (IsLineEditTool())
+        {
+            DrawPath(PreviewLineEdit(_dimCursor));
+            return;
+        }
         if (_tool == CanvasTool.PastePaths)
         {
             foreach (var entry in _clipboardPaths)

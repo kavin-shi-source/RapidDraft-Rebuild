@@ -27,7 +27,7 @@ public static class SnapEngine
         if (!float.IsFinite(tolerance) || tolerance <= 0f) return null;
         SnapResult? anchor = null, nearest = null;
         float anchorDistance = tolerance * tolerance, nearestDistance = anchorDistance;
-        var localSegments = new List<(PointF A, PointF B)>();
+        var localSegments = new List<(PointF A, PointF B, RenderPolyline Path, int Index)>();
         foreach (RenderPolyline poly in polylines)
         {
             if (poly.HiddenLine) continue;
@@ -68,7 +68,7 @@ public static class SnapEngine
                 if (!analytic || !curve!.IsCircle) Consider(closest, SnapKind.Nearest);
                 float ex = closest.X - pointer.X, ey = closest.Y - pointer.Y;
                 if (ex * ex + ey * ey > tolerance * tolerance) continue;
-                localSegments.Add((a, b));
+                localSegments.Add((a, b, poly, i));
                 if (!analytic && reference is PointF origin)
                 {
                     double vx = (double)b.X - a.X, vy = (double)b.Y - a.Y;
@@ -84,8 +84,10 @@ public static class SnapEngine
             for (int i = 0; i < localSegments.Count; i++)
             for (int j = i + 1; j < localSegments.Count; j++)
             {
-                var (a, b) = localSegments[i];
-                var (c, d) = localSegments[j];
+                var (a, b, pathA, indexA) = localSegments[i];
+                var (c, d, pathB, indexB) = localSegments[j];
+                if (ReferenceEquals(pathA,pathB) && (pathA.Curve != null || Math.Abs(indexA-indexB)==1 ||
+                    (pathA.Closed && Math.Abs(indexA-indexB)==pathA.Points.Count-1))) continue;
                 double rx = b.X - a.X, ry = b.Y - a.Y, sx = d.X - c.X, sy = d.Y - c.Y;
                 double det = rx * sy - ry * sx;
                 if (Math.Abs(det) <= 1e-10 * Math.Sqrt((rx * rx + ry * ry) * (sx * sx + sy * sy))) continue;

@@ -29,14 +29,15 @@ New-Item -ItemType Directory -Force -Path $iconDir | Out-Null
 $sourceIcon = [System.Drawing.Image]::FromFile((Join-Path $root 'deploy\max\3AD-icon.png'))
 try {
     foreach ($size in @(16,24)) {
-        $color = [System.Drawing.Bitmap]::new($size,$size,[System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
-        $alpha = [System.Drawing.Bitmap]::new($size,$size,[System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $height = if ($size -eq 16) { 15 } else { 24 }
+        $color = [System.Drawing.Bitmap]::new($size,$height,[System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $alpha = [System.Drawing.Bitmap]::new($size,$height,[System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
         $g = [System.Drawing.Graphics]::FromImage($color)
-        $scaled = [System.Drawing.Bitmap]::new($sourceIcon,$size,$size)
+        $scaled = [System.Drawing.Bitmap]::new($sourceIcon,$size,$height)
         try {
             $g.Clear([System.Drawing.Color]::Black)
-            $g.DrawImage($scaled,0,0,$size,$size)
-            for ($y=0; $y -lt $size; $y++) {
+            $g.DrawImage($scaled,0,0,$size,$height)
+            for ($y=0; $y -lt $height; $y++) {
                 for ($x=0; $x -lt $size; $x++) {
                     $a = [int]$scaled.GetPixel($x,$y).A
                     $alpha.SetPixel($x,$y,[System.Drawing.Color]::FromArgb($a,$a,$a))

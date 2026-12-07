@@ -72,6 +72,16 @@
                 <Button Content="粘贴" Tag="PastePaths" Click="DrawingTool_Click"/>
                 <ToggleButton x:Name="OrthoToggle" Content="正交 F8" Click="OrthoToggle_Click"/>
             </ToolBar>
+            <ToolBar Band="2">
+                <Button Content="偏移直线" Tag="OffsetPath" Click="DrawingTool_Click"/>
+                <Button Content="修剪直线" Tag="TrimPath" Click="DrawingTool_Click"/>
+                <Button Content="延伸直线" Tag="ExtendPath" Click="DrawingTool_Click"/>
+                <Button Content="拉伸端点" Tag="StretchPath" Click="DrawingTool_Click"/>
+                <Button Content="合并折线" Click="JoinPaths_Click"/>
+                <Button Content="圆角" Tag="fillet" Click="CornerPaths_Click"/>
+                <Button Content="倒角" Tag="chamfer" Click="CornerPaths_Click"/>
+                <Button Content="闭合修复" Click="RepairPaths_Click"/>
+            </ToolBar>
         </ToolBarTray>
 
         <local:ContourCanvas x:Name="Canvas" Grid.Row="1"/>
