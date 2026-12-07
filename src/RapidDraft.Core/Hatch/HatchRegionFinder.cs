@@ -34,7 +34,7 @@ public static class HatchRegionFinder
             lines.Add(Factory.CreateLineString(coords.ToArray()));
         }
         if(lines.Count==0)return null;
-        var noded=UnaryUnionOp.Union(Factory.CreateMultiLineString(lines.ToArray()));
+        var noded=UnaryUnionOp.Union((NetTopologySuite.Geometries.Geometry)Factory.CreateMultiLineString(lines.ToArray()));
         var polygonizer=new Polygonizer();
         polygonizer.Add(noded);
         var click=Factory.CreatePoint(Coord(point));

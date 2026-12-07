@@ -33,3 +33,29 @@ jobs:
             **/TestResults/*.trx
             dxf-validation/*.dxf
             dxf-validation/*.pdf
+  package:
+    needs: build-and-test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build 3AD installer payload
+        shell: pwsh
+        run: ./deploy/build-payload.ps1
+      - name: Publish installer
+        shell: pwsh
+        run: |
+          dotnet publish src/RapidDraft.Installer/RapidDraft.Installer.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o release-3AD
+          if ($LASTEXITCODE -ne 0) { throw 'Installer publish failed' }
+          Copy-Item payload release-3AD/payload -Recurse -Force
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tests/validate_payload.py release-3AD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kavin-shi-3AD-Windows-x64
+          path: release-3AD/
+          if-no-files-found: error

@@ -31,21 +31,44 @@ try {
     foreach ($size in @(16,24)) {
         $height = if ($size -eq 16) { 15 } else { 24 }
         $color = [System.Drawing.Bitmap]::new($size,$height,[System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
-        $alpha = [System.Drawing.Bitmap]::new($size,$height,[System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
-        $g = [System.Drawing.Graphics]::FromImage($color)
         $scaled = [System.Drawing.Bitmap]::new($sourceIcon,$size,$height)
         try {
-            $g.Clear([System.Drawing.Color]::Black)
-            $g.DrawImage($scaled,0,0,$size,$height)
-            for ($y=0; $y -lt $height; $y++) {
-                for ($x=0; $x -lt $size; $x++) {
-                    $a = [int]$scaled.GetPixel($x,$y).A
-                    $alpha.SetPixel($x,$y,[System.Drawing.Color]::FromArgb($a,$a,$a))
+            # Unpremultiplied RGB plus an actual 8-bit indexed alpha BMP.
+            $alphaPath = Join-Path $iconDir "Kavin3AD_${size}a.bmp"
+            $stride = [int]([Math]::Ceiling($size / 4.0) * 4)
+            $offset = 14 + 40 + 256 * 4
+            $bytes = $stride * $height
+            $writer = [System.IO.BinaryWriter]::new([System.IO.File]::Create($alphaPath))
+            try {
+                $writer.Write([UInt16]0x4d42)
+                $writer.Write([UInt32]($offset + $bytes))
+                $writer.Write([UInt32]0)
+                $writer.Write([UInt32]$offset)
+                $writer.Write([UInt32]40)
+                $writer.Write([Int32]$size)
+                $writer.Write([Int32]$height)
+                $writer.Write([UInt16]1)
+                $writer.Write([UInt16]8)
+                $writer.Write([UInt32]0)
+                $writer.Write([UInt32]$bytes)
+                $writer.Write([Int32]0)
+                $writer.Write([Int32]0)
+                $writer.Write([UInt32]256)
+                $writer.Write([UInt32]0)
+                for ($i=0;$i -lt 256;$i++) {
+                    $writer.Write([byte]$i);$writer.Write([byte]$i);$writer.Write([byte]$i);$writer.Write([byte]0)
                 }
-            }
+                for ($y=$height-1;$y -ge 0;$y--) {
+                    for ($x=0;$x -lt $size;$x++) {
+                        $pixel=$scaled.GetPixel($x,$y)
+                        $color.SetPixel($x,$y,[System.Drawing.Color]::FromArgb($pixel.R,$pixel.G,$pixel.B))
+                        $writer.Write([byte]$pixel.A)
+                    }
+                    for($x=$size;$x -lt $stride;$x++){$writer.Write([byte]0)}
+                }
+            } finally { $writer.Dispose() }
             $color.Save((Join-Path $iconDir "Kavin3AD_${size}i.bmp"),[System.Drawing.Imaging.ImageFormat]::Bmp)
-            $alpha.Save((Join-Path $iconDir "Kavin3AD_${size}a.bmp"),[System.Drawing.Imaging.ImageFormat]::Bmp)
-        } finally { $g.Dispose(); $color.Dispose(); $alpha.Dispose(); $scaled.Dispose() }
+        } finally { $color.Dispose(); $scaled.Dispose() }
     }
 } finally { $sourceIcon.Dispose() }
 
