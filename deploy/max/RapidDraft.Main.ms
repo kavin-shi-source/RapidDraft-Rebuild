@@ -4,8 +4,9 @@
 -- 职责：提取选中对象轮廓 → 写 ContourDocument JSON → 启动 WPF 宿主 → 托管管道。
 -- 用法：由宏 RapidDraft-RapidDraft.mcr 的 fileIn 调用；也可在 Max 监听器直接 fileIn。
 --
--- v4：剪影提取用 .NET Dictionary 做 O(1) 边计数（修复复杂网格 O(n²) 卡死）；
---     其余保持保守 MAXScript 写法。
+-- v5：剪影提取用「零填充字符串键 + 原生 sort」做边计数（O(n log n)，纯 MAXScript）。
+--     3ds Max 2027 的 dotNet 为 .NET Core，.NET 集合的索引器在 MAXScript 里类型不匹配，
+--     故完全避开 .NET 集合。
 -- =====================================================================
 
 global RapidDraftHost
@@ -37,10 +38,8 @@ fn silhouetteEdges obj viewName = (
     local nf = getNumFaces m
     if nf == 0 do ( free m; return #() )
 
-    -- 用 .NET Dictionary 做 O(1) 边计数（.NET Framework 原生类型，与 .NET 8 Bridge.dll 无关）
-    local total = dotNetObject "System.Collections.Generic.Dictionary`2[System.String,System.Int32]"
-    local front = dotNetObject "System.Collections.Generic.Dictionary`2[System.String,System.Int32]"
-
+    -- 纯 MAXScript 排序法：零填充字符串键 + 原生 sort（O(n log n)），避开 .NET 集合在 .NET Core 下的类型匹配问题
+    local edges = #()
     for f = 1 to nf do (
         local verts = getFace m f
         local nrm = getFaceNormal m f
@@ -60,25 +59,37 @@ fn silhouetteEdges obj viewName = (
             local lo = a
             local hi = b
             if a > b do ( lo = b; hi = a )
-            local key = (lo as string) + "_" + (hi as string)
 
-            if total.ContainsKey key then ( total.Item[key] = total.Item[key] + 1 ) else ( total.Add key 1 )
-            if fFront do (
-                if front.ContainsKey key then ( front.Item[key] = front.Item[key] + 1 ) else ( front.Add key 1 )
-            )
+            local los = lo as string
+            local his = hi as string
+            while los.count < 8 do ( los = "0" + los )
+            while his.count < 8 do ( his = "0" + his )
+            local key = los + "_" + his + "_"
+            if fFront do ( key = key + "F" )
+            if not fFront do ( key = key + "B" )
+            append edges key
         )
     )
 
-    local en = total.Keys.GetEnumerator()
-    while en.MoveNext() do (
-        local key = en.Current
-        local t = total.Item[key]
-        local fc = 0
-        if front.ContainsKey key do ( fc = front.Item[key] )
-        if t == 1 or (t == 2 and fc == 1) do (
-            local parts = filterString key "_"
-            local vi1 = parts[1] as integer
-            local vi2 = parts[2] as integer
+    sort edges
+
+    local i = 1
+    while i <= edges.count do (
+        local parts = filterString edges[i] "_"
+        local loStr = parts[1]
+        local hiStr = parts[2]
+        local totalCount = 0
+        local frontCount = 0
+        while i <= edges.count do (
+            local parts2 = filterString edges[i] "_"
+            if parts2[1] != loStr or parts2[2] != hiStr do ( exit )
+            totalCount += 1
+            if parts2[3] == "F" do ( frontCount += 1 )
+            i += 1
+        )
+        if totalCount == 1 or (totalCount == 2 and frontCount == 1) do (
+            local vi1 = loStr as integer
+            local vi2 = hiStr as integer
             local q1 = project2D (getVert m vi1) viewName
             local q2 = project2D (getVert m vi2) viewName
             append result #(q1, q2)
