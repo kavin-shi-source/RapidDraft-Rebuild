@@ -165,6 +165,15 @@ public class ContourCanvas : Grid
         _sk.InvalidateVisual();
     }
 
+    /// <summary>替换整个用户标注场景（用于打开工程），并清空撤销历史。</summary>
+    public void SetScene(CanvasScene scene)
+    {
+        _scene = scene;
+        _undo.Clear();
+        _redo.Clear();
+        _sk.InvalidateVisual();
+    }
+
     public void SetGridVisible(bool visible)
     {
         _gridVisible = visible;

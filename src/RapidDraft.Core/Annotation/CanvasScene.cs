@@ -6,18 +6,18 @@ namespace RapidDraft.Core.Annotation;
 /// <summary>用户在画布上创建的标注内容（区别于从 3ds Max 导入的轮廓几何）。</summary>
 public sealed class CanvasScene
 {
-    public List<DimensionItem> Dimensions { get; } = new List<DimensionItem>();
+    public List<DimensionItem> Dimensions { get; set; } = new List<DimensionItem>();
 
-    public List<TextItem> Texts { get; } = new List<TextItem>();
+    public List<TextItem> Texts { get; set; } = new List<TextItem>();
 
-    public List<LeaderItem> Leaders { get; } = new List<LeaderItem>();
+    public List<LeaderItem> Leaders { get; set; } = new List<LeaderItem>();
 
-    public List<HatchItem> Hatches { get; } = new List<HatchItem>();
+    public List<HatchItem> Hatches { get; set; } = new List<HatchItem>();
 
-    public List<FrameItem> Frames { get; } = new List<FrameItem>();
+    public List<FrameItem> Frames { get; set; } = new List<FrameItem>();
 
     /// <summary>轮廓 objectId → 导出图层 Id。</summary>
-    public Dictionary<string, string> LayerAssignments { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> LayerAssignments { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     public CanvasScene Clone()
     {

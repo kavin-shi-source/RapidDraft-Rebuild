@@ -8,6 +8,7 @@ using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
 using RapidDraft.Core.Rendering;
+using RapidDraft.Core.Serialization;
 using RapidDraft.Core.Settings;
 
 namespace RapidDraft.App;
@@ -44,6 +45,18 @@ public partial class MainWindow : Window
         if (e.Key == Key.Y && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             Canvas.Redo();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.S && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            SaveProject();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.O && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            OpenProject();
             e.Handled = true;
             return;
         }
@@ -128,6 +141,56 @@ public partial class MainWindow : Window
         {
             Canvas.AddFrameAroundContent(dialog.Value);
             StatusText.Text = "已添加图框。";
+        }
+    }
+
+    private void SaveProject()
+    {
+        if (_document == null)
+        {
+            StatusText.Text = "没有可保存的内容。";
+            return;
+        }
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "保存工程",
+            Filter = "RapidDraft 工程 (*.rdproj)|*.rdproj",
+            FileName = "drawing"
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+        var file = new ProjectFile { Source = _document, Scene = Canvas.Scene };
+        File.WriteAllText(dialog.FileName, ProjectSerializer.Serialize(file));
+        StatusText.Text = "已保存：" + dialog.FileName;
+    }
+
+    private void OpenProject()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "打开工程",
+            Filter = "RapidDraft 工程 (*.rdproj)|*.rdproj"
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+        try
+        {
+            var file = ProjectSerializer.Deserialize(File.ReadAllText(dialog.FileName));
+            _document = file.Source;
+            Canvas.SetScene(file.Scene);
+            Canvas.SetModel(RenderModel.From(file.Source));
+            Canvas.FitToView();
+            StatusText.Text = "已打开：" + Path.GetFileName(dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("打开失败：" + ex.Message, "RapidDraft",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            StatusText.Text = "打开失败";
         }
     }
 

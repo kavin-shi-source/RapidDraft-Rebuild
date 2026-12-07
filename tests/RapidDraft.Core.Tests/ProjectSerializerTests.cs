@@ -1,0 +1,72 @@
+using System.Drawing;
+using RapidDraft.Core.Annotation;
+using RapidDraft.Core.Dimension;
+using RapidDraft.Core.Document;
+using RapidDraft.Core.Hatch;
+using RapidDraft.Core.Serialization;
+using Xunit;
+
+namespace RapidDraft.Core.Tests;
+
+public class ProjectSerializerTests
+{
+    [Fact]
+    public void RoundTrip_PreservesScene()
+    {
+        var file = new ProjectFile
+        {
+            Source = new ContourDocument
+            {
+                Unit = "mm",
+                Polylines =
+                {
+                    new ContourPolyline
+                    {
+                        ObjectId = "o1",
+                        View = "顶视图",
+                        Closed = true,
+                        Points = { new float[] { 0, 0 }, new float[] { 10, 0 }, new float[] { 10, 10 } }
+                    }
+                }
+            }
+        };
+        file.Scene.Hatches.Add(new HatchItem
+        {
+            Id = "h1",
+            Region = { new PointF(0, 0), new PointF(10, 0), new PointF(10, 10) },
+            Pattern = PatHatchPatterns.Cross(5f),
+            Scale = 2f
+        });
+        file.Scene.Dimensions.Add(new DimensionItem
+        {
+            Id = "d1",
+            First = new PointF(0, 0),
+            Second = new PointF(10, 0),
+            LinePosition = new PointF(0, 5),
+            TextSize = 140
+        });
+        file.Scene.Frames.Add(new FrameItem { Id = "f1", Bounds = new RectangleF(0, 0, 100, 80), Title = "方案" });
+        file.Scene.LayerAssignments["o1"] = "thick";
+
+        string json = ProjectSerializer.Serialize(file);
+        var back = ProjectSerializer.Deserialize(json);
+
+        Assert.Equal("mm", back.Source.Unit);
+        Assert.Single(back.Source.Polylines);
+
+        var h = Assert.Single(back.Scene.Hatches);
+        Assert.Equal(2f, h.Scale);
+        Assert.Equal(5f, h.Pattern.Lines[0].DeltaY);
+        Assert.Equal(3, h.Region.Count);
+
+        var d = Assert.Single(back.Scene.Dimensions);
+        Assert.Equal(0f, d.First.X);
+        Assert.Equal(5f, d.LinePosition.Y);
+
+        var f = Assert.Single(back.Scene.Frames);
+        Assert.Equal(100f, f.Bounds.Width);
+        Assert.Equal("方案", f.Title);
+
+        Assert.Equal("thick", back.Scene.LayerAssignments["o1"]);
+    }
+}

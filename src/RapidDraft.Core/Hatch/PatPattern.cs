@@ -4,20 +4,20 @@ namespace RapidDraft.Core.Hatch;
 public sealed class PatLineFamily
 {
     /// <summary>角度（度）。</summary>
-    public float Angle;
+    public float Angle { get; set; }
 
-    public float X;
+    public float X { get; set; }
 
-    public float Y;
+    public float Y { get; set; }
 
     /// <summary>沿线方向的相位偏移。</summary>
-    public float DeltaX;
+    public float DeltaX { get; set; }
 
     /// <summary>线族间距（法向）。</summary>
-    public float DeltaY;
+    public float DeltaY { get; set; }
 
     /// <summary>虚线周期（正=画、负=空、0=点）；空=实线。</summary>
-    public List<float> Dashes = new List<float>();
+    public List<float> Dashes { get; set; } = new List<float>();
 }
 
 /// <summary>一个填充图案（*name,desc 头 + 若干线族）。</summary>
@@ -27,7 +27,7 @@ public sealed class PatPattern
 
     public string Description { get; set; } = "";
 
-    public List<PatLineFamily> Lines { get; } = new List<PatLineFamily>();
+    public List<PatLineFamily> Lines { get; set; } = new List<PatLineFamily>();
 
     public PatPattern Clone()
     {
