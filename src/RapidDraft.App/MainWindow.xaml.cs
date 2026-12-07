@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
@@ -51,32 +52,31 @@ public partial class MainWindow : Window
 
     private void GridToggle_Click(object sender, RoutedEventArgs e) => Canvas.SetGridVisible(GridToggle.IsChecked == true);
 
-    private void SelectTool_Click(object sender, RoutedEventArgs e)
+    private void ToolButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectTool.IsChecked == true)
+        var btn = (ToggleButton)sender;
+        if (btn.IsChecked != true)
         {
-            DimensionTool.IsChecked = false;
-            Canvas.SetTool(CanvasTool.Select);
+            btn.IsChecked = true; // 当前工具不可取消，需切换到其它工具
+            return;
         }
-        else
-        {
-            SelectTool.IsChecked = true; // 选择工具不可取消
-        }
+        SetTool(Enum.Parse<CanvasTool>((string)btn.Tag));
     }
 
-    private void DimensionTool_Click(object sender, RoutedEventArgs e)
+    private void SetTool(CanvasTool tool)
     {
-        if (DimensionTool.IsChecked == true)
+        SelectTool.IsChecked = tool == CanvasTool.Select;
+        DimensionTool.IsChecked = tool == CanvasTool.Dimension;
+        TextTool.IsChecked = tool == CanvasTool.Text;
+        LeaderTool.IsChecked = tool == CanvasTool.Leader;
+        Canvas.SetTool(tool);
+        StatusText.Text = tool switch
         {
-            SelectTool.IsChecked = false;
-            Canvas.SetTool(CanvasTool.Dimension);
-            StatusText.Text = "标注：点两个测量点，再点一次放置尺寸线。";
-        }
-        else
-        {
-            SelectTool.IsChecked = true;
-            Canvas.SetTool(CanvasTool.Select);
-        }
+            CanvasTool.Dimension => "标注：点两个测量点，再点一次放置尺寸线。",
+            CanvasTool.Text => "文本：点击放置位置，输入文字。",
+            CanvasTool.Leader => "引线：点起点（指向对象），再点文字位置。",
+            _ => "选择：点击/框选轮廓，右键平移，滚轮缩放。"
+        };
     }
 
     private void ExportButton_Click(object sender, RoutedEventArgs e)
@@ -101,7 +101,7 @@ public partial class MainWindow : Window
         try
         {
             var model = RenderModel.From(_document);
-            var dto = ExportSceneDto.From(model, Canvas.Dimensions, _dimensionStyle);
+            var dto = ExportSceneDto.From(model, Canvas.Scene, _dimensionStyle);
             string format = Path.GetExtension(dialog.FileName).TrimStart('.').ToLowerInvariant();
             ExportService.Export(dto, format, dialog.FileName);
             StatusText.Text = $"已导出：{dialog.FileName}";

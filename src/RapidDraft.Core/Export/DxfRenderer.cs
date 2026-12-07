@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Globalization;
 using System.Text;
+using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 
 namespace RapidDraft.Core.Export;
@@ -39,6 +40,18 @@ public static class DxfRenderer
             AppendSolidEntity(sb, DimensionGeometry.FilledArrow(d.Start, d.Dir, d.ArrowSize));
             AppendSolidEntity(sb, DimensionGeometry.FilledArrow(d.End, new PointF(-d.Dir.X, -d.Dir.Y), d.ArrowSize));
             AppendTextEntity(sb, d.TextPosition, d.TextSize, d.Text, d.TextRotation * 180f / MathF.PI);
+        }
+
+        foreach (TextItem t in dto.Texts)
+        {
+            AppendTextEntity(sb, t.Position, t.Size, t.Value, t.Rotation * 180f / MathF.PI);
+        }
+
+        foreach (LeaderItem l in dto.Leaders)
+        {
+            AppendLineEntity(sb, l.Start, l.End);
+            AppendSolidEntity(sb, DimensionGeometry.FilledArrow(l.Start, LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)));
+            AppendTextEntity(sb, l.End, l.TextSize, l.Text, 0f);
         }
 
         sb.Append("0\nENDSEC\n0\nEOF\n");

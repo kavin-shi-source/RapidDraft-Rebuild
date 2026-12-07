@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Text.Json;
+using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
@@ -57,10 +58,12 @@ public class SvgDxfTests
     [Fact]
     public void Dimensions_AreExportedToSvgAndDxf()
     {
-        var dto = LoadDto();
+        var doc = JsonSerializer.Deserialize<ContourDocument>(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "sample-scene.json")))!;
         var dim = new DimensionItem { First = new PointF(0, 0), Second = new PointF(3000, 0), LinePosition = new PointF(0, 500) };
-        var withDim = ExportSceneDto.From(RenderModel.From(JsonSerializer.Deserialize<ContourDocument>(
-            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "sample-scene.json")))!), new[] { dim });
+        var scene = new CanvasScene();
+        scene.Dimensions.Add(dim);
+        var withDim = ExportSceneDto.From(RenderModel.From(doc), scene);
 
         string svg = SvgRenderer.Render(withDim);
         Assert.Contains("<text", svg);
@@ -70,5 +73,24 @@ public class SvgDxfTests
         Assert.Contains("TEXT", dxf);
         Assert.Contains("SOLID", dxf);
         Assert.Contains("3000 mm", dxf);
+    }
+
+    [Fact]
+    public void TextAndLeader_AreExported()
+    {
+        var doc = JsonSerializer.Deserialize<ContourDocument>(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "sample-scene.json")))!;
+        var scene = new CanvasScene();
+        scene.Texts.Add(new TextItem { Position = new PointF(100, 100), Value = "前台", Size = 140 });
+        scene.Leaders.Add(new LeaderItem { Start = new PointF(0, 0), End = new PointF(300, 300), Text = "工艺说明", TextSize = 140 });
+        var dto = ExportSceneDto.From(RenderModel.From(doc), scene);
+
+        string svg = SvgRenderer.Render(dto);
+        Assert.Contains("前台", svg);
+        Assert.Contains("工艺说明", svg);
+
+        string dxf = DxfRenderer.Render(dto);
+        Assert.Contains("前台", dxf);
+        Assert.Contains("工艺说明", dxf);
     }
 }

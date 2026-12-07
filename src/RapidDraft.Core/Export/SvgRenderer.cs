@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 
 namespace RapidDraft.Core.Export;
@@ -57,8 +58,24 @@ public static class SvgRenderer
             sb.Append(Line(d.Start, d.End, minX, maxY));
             sb.Append(Polygon(DimensionGeometry.FilledArrow(d.Start, d.Dir, d.ArrowSize), minX, maxY));
             sb.Append(Polygon(DimensionGeometry.FilledArrow(d.End, Neg(d.Dir), d.ArrowSize), minX, maxY));
-            sb.Append(Text(d.TextPosition, d.TextRotation, d.Text, d.ArrowSize, minX, maxY));
+            sb.Append(Text(d.TextPosition, d.TextRotation, d.Text, d.TextSize, minX, maxY));
             sb.Append("  </g>\n");
+        }
+
+        // 文本
+        foreach (TextItem t in dto.Texts)
+        {
+            sb.Append(Text(t.Position, t.Rotation, t.Value, t.Size, minX, maxY));
+        }
+
+        // 引线：线 + 箭头 + 文字
+        foreach (LeaderItem l in dto.Leaders)
+        {
+            sb.Append("  <g fill=\"#000000\" stroke=\"#000000\">\n");
+            sb.Append(Line(l.Start, l.End, minX, maxY));
+            sb.Append(Polygon(DimensionGeometry.FilledArrow(l.Start, LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), minX, maxY));
+            sb.Append("  </g>\n");
+            sb.Append(Text(l.End, 0f, l.Text, l.TextSize, minX, maxY));
         }
 
         sb.Append("</svg>\n");

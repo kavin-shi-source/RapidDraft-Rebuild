@@ -1,4 +1,5 @@
 using System.Drawing;
+using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Rendering;
 
@@ -19,12 +20,13 @@ public sealed class ExportSceneDto
 
     public List<DimensionGeometry> Dimensions { get; } = new List<DimensionGeometry>();
 
+    public List<TextItem> Texts { get; } = new List<TextItem>();
+
+    public List<LeaderItem> Leaders { get; } = new List<LeaderItem>();
+
     public RectangleF Bounds { get; set; }
 
-    public static ExportSceneDto From(
-        RenderModel model,
-        IReadOnlyList<DimensionItem>? dimensions = null,
-        DimensionStyle? dimensionStyle = null)
+    public static ExportSceneDto From(RenderModel model, CanvasScene? scene = null, DimensionStyle? dimensionStyle = null)
     {
         var dto = new ExportSceneDto { Bounds = model.Bounds };
         foreach (RenderPolyline rp in model.Polylines)
@@ -40,10 +42,21 @@ public sealed class ExportSceneDto
             });
         }
 
-        var style = dimensionStyle ?? new DimensionStyle();
-        foreach (DimensionItem d in dimensions ?? Array.Empty<DimensionItem>())
+        if (scene != null)
         {
-            dto.Dimensions.Add(DimensionGeometry.Compute(d, style));
+            var style = dimensionStyle ?? new DimensionStyle();
+            foreach (DimensionItem d in scene.Dimensions)
+            {
+                dto.Dimensions.Add(DimensionGeometry.Compute(d, style));
+            }
+            foreach (TextItem t in scene.Texts)
+            {
+                dto.Texts.Add(t);
+            }
+            foreach (LeaderItem l in scene.Leaders)
+            {
+                dto.Leaders.Add(l);
+            }
         }
         return dto;
     }

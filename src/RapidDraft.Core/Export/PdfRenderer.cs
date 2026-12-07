@@ -1,4 +1,5 @@
 using SkiaSharp;
+using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 
 namespace RapidDraft.Core.Export;
@@ -34,6 +35,26 @@ public static class PdfRenderer
             {
                 DrawDimension(canvas, d);
             }
+
+            foreach (TextItem t in dto.Texts)
+            {
+                DrawText(canvas, t.Position.X, t.Position.Y, t.Size, t.Value, t.Rotation);
+            }
+
+            using var thin = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = SKColors.Black,
+                StrokeWidth = 0.05f,
+                IsAntialias = true
+            };
+            using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = SKColors.Black, IsAntialias = true };
+            foreach (LeaderItem l in dto.Leaders)
+            {
+                canvas.DrawLine(l.Start.X, l.Start.Y, l.End.X, l.End.Y, thin);
+                canvas.DrawPath(ArrowPath(l.Start, LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), fill);
+                DrawText(canvas, l.End.X, l.End.Y, l.TextSize, l.Text, 0f);
+            }
         }
         finally
         {
@@ -59,13 +80,18 @@ public static class PdfRenderer
         canvas.DrawPath(ArrowPath(d.Start, d.Dir, d.ArrowSize), fill);
         canvas.DrawPath(ArrowPath(d.End, new System.Drawing.PointF(-d.Dir.X, -d.Dir.Y), d.ArrowSize), fill);
 
-        using var font = new SKFont { Size = d.TextSize };
+        DrawText(canvas, d.TextPosition.X, d.TextPosition.Y, d.TextSize, d.Text, d.TextRotation);
+    }
+
+    private static void DrawText(SKCanvas canvas, float x, float y, float size, string value, float rotationRad)
+    {
+        using var font = new SKFont { Size = size };
         using var text = new SKPaint { Color = SKColors.Black, IsAntialias = true };
-        float deg = -d.TextRotation * 180f / MathF.PI;
+        float deg = -rotationRad * 180f / MathF.PI;
         canvas.Save();
-        canvas.Translate(d.TextPosition.X, d.TextPosition.Y);
+        canvas.Translate(x, y);
         canvas.RotateDegrees(deg);
-        canvas.DrawText(d.Text, 0f, d.TextSize * 0.35f, SKTextAlign.Center, font, text);
+        canvas.DrawText(value, 0f, size * 0.35f, SKTextAlign.Center, font, text);
         canvas.Restore();
     }
 
