@@ -14,7 +14,9 @@
         <ToolBarTray Grid.Row="0">
             <ToolBar>
                 <ToggleButton x:Name="SelectTool" Content="选择" Padding="8,2" IsChecked="True" Tag="Select" Click="ToolButton_Click"/>
-                <ToggleButton x:Name="DimensionTool" Content="标注" Padding="8,2" Tag="Dimension" Click="ToolButton_Click"/>
+                <ToggleButton x:Name="DimensionTool" Content="对齐标注" Padding="8,2" Tag="Dimension" Click="ToolButton_Click"/>
+                <ToggleButton x:Name="HorizontalTool" Content="水平" Padding="8,2" Tag="HorizontalDimension" Click="ToolButton_Click"/>
+                <ToggleButton x:Name="VerticalTool" Content="垂直" Padding="8,2" Tag="VerticalDimension" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="RadiusTool" Content="半径" Padding="8,2" Tag="Radius" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="DiameterTool" Content="直径" Padding="8,2" Tag="Diameter" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="AngleTool" Content="角度" Padding="8,2" Tag="Angle" Click="ToolButton_Click"/>

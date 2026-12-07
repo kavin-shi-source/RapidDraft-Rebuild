@@ -25,7 +25,6 @@ public partial class MainWindow : Window
     private DimensionStyle _dimensionStyle = new();
     private IReadOnlyList<ExportLayerInfo> _layers = LayerLibrary.Defaults();
     private BridgeClient? _bridge;
-    private PointF? _numericLast;
 
     public MainWindow()
     {
@@ -138,7 +137,6 @@ public partial class MainWindow : Window
         var model = RenderModel.From(doc);
         if (_document != null && MessageBox.Show("重新导入会替换当前图纸及标注。请先保存需要保留的工程。是否继续？", "RapidDraft", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         _document = doc;
-        _numericLast = null;
         Canvas.SetScene(new RapidDraft.Core.Annotation.CanvasScene());
         Canvas.SetModel(model);
         Canvas.AddProjectionDimensions(doc);
@@ -154,9 +152,8 @@ public partial class MainWindow : Window
         }
         string text = CommandInput.Text;
         CommandInput.Clear();
-        if (NumericInput.TryParsePoint(text, _numericLast, out PointF point))
+        if (NumericInput.TryParsePoint(text, Canvas.CommandOrigin, out PointF point))
         {
-            _numericLast = point;
             Canvas.SubmitModelPoint(point);
             StatusText.Text = $"已输入点：({point.X:0.##}, {point.Y:0.##})";
         }
@@ -187,6 +184,8 @@ public partial class MainWindow : Window
     {
         SelectTool.IsChecked = tool == CanvasTool.Select;
         DimensionTool.IsChecked = tool == CanvasTool.Dimension;
+        HorizontalTool.IsChecked = tool == CanvasTool.HorizontalDimension;
+        VerticalTool.IsChecked = tool == CanvasTool.VerticalDimension;
         RadiusTool.IsChecked = tool == CanvasTool.Radius;
         DiameterTool.IsChecked = tool == CanvasTool.Diameter;
         AngleTool.IsChecked = tool == CanvasTool.Angle;
@@ -196,16 +195,17 @@ public partial class MainWindow : Window
         TextTool.IsChecked = tool == CanvasTool.Text;
         LeaderTool.IsChecked = tool == CanvasTool.Leader;
         HatchTool.IsChecked = tool == CanvasTool.Hatch;
-        _numericLast = null;
         Canvas.SetTool(tool);
         StatusText.Text = tool switch
         {
             CanvasTool.Dimension => "标注：点两个测量点，再点一次放置尺寸线。",
-            CanvasTool.ContinuousDimension => "连续标注：依次点各点，相邻点自动生成尺寸。",
+            CanvasTool.HorizontalDimension => "水平标注：选择两个测量点，再放置尺寸线。",
+            CanvasTool.VerticalDimension => "垂直标注：选择两个测量点，再放置尺寸线。",
+            CanvasTool.ContinuousDimension => "连续标注：两测量点 → 放置共同尺寸线 → 后续测量点。Esc 结束。",
             CanvasTool.DetailView => "局部详图：点圆心 → 点半径点 → 点放置位置（2 倍放大复制圆内内容）。",
             CanvasTool.Radius => "半径：点圆心，再点弧上一点。",
             CanvasTool.Diameter => "直径：点圆心，再点弧上一点。",
-            CanvasTool.Angle => "角度：点顶点，再点两条射线的端点。",
+            CanvasTool.Angle => "角度：顶点 → 两射线端点 → 放置尺寸弧。",
             CanvasTool.ArcLength => "弧长：依次点弧的起点、中点、终点。",
             CanvasTool.Text => "文本：点击放置位置，输入文字。",
             CanvasTool.Leader => "引线：依次点各折点，右键结束并输入文字。",
@@ -266,7 +266,6 @@ public partial class MainWindow : Window
         {
             var file = ProjectSerializer.Deserialize(File.ReadAllText(dialog.FileName));
             _document = file.Source;
-            _numericLast = null;
             Canvas.SetScene(file.Scene);
             Canvas.SetModel(RenderModel.From(file.Source));
             Canvas.FitToView();

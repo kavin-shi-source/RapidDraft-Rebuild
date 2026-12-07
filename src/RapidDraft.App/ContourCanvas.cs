@@ -21,6 +21,8 @@ public enum CanvasTool
 {
     Select,
     Dimension,
+    HorizontalDimension,
+    VerticalDimension,
     ContinuousDimension,
     Radius,
     Diameter,
@@ -75,6 +77,9 @@ public class ContourCanvas : Grid
     private DrawingPoint _dimCursor;
     private readonly List<DrawingPoint> _leaderPoints = new();
     private DrawingPoint? _contLast;
+    private DrawingPoint? _contSecond;
+    private DrawingPoint? _contBaseline;
+    private string _contKind = "Horizontal";
     private DrawingPoint? _detailCenter;
     private float _detailRadius;
     private bool _alignFeetMode;
@@ -120,6 +125,7 @@ public class ContourCanvas : Grid
         }
         _redo.Push(_scene);
         _scene = _undo.Pop();
+        SetTool(_tool);
         _sk.InvalidateVisual();
     }
 
@@ -131,6 +137,7 @@ public class ContourCanvas : Grid
         }
         _undo.Push(_scene);
         _scene = _redo.Pop();
+        SetTool(_tool);
         _sk.InvalidateVisual();
     }
 
@@ -184,6 +191,8 @@ public class ContourCanvas : Grid
         _tool = tool;
         _dimKind = tool switch
         {
+            CanvasTool.HorizontalDimension => "Horizontal",
+            CanvasTool.VerticalDimension => "Vertical",
             CanvasTool.Radius => "Radius",
             CanvasTool.Diameter => "Diameter",
             CanvasTool.Angle => "Angle",
@@ -193,6 +202,8 @@ public class ContourCanvas : Grid
         _dimPoints.Clear();
         _leaderPoints.Clear();
         _contLast = null;
+        _contSecond = null;
+        _contBaseline = null;
         _detailCenter = null;
         _detailRadius = 0f;
         _alignFeetMode = false;
@@ -201,8 +212,21 @@ public class ContourCanvas : Grid
     }
 
     private bool IsDimensionTool()
-        => _tool is CanvasTool.Dimension or CanvasTool.Radius or CanvasTool.Diameter
+        => _tool is CanvasTool.Dimension or CanvasTool.HorizontalDimension or CanvasTool.VerticalDimension or CanvasTool.Radius or CanvasTool.Diameter
             or CanvasTool.Angle or CanvasTool.ArcLength;
+
+    private bool IsLinearDimension() => _dimKind is "Aligned" or "Horizontal" or "Vertical";
+
+    private bool IsPlacementStage() => (IsDimensionTool() && ((IsLinearDimension() && _dimPoints.Count == 2) || (_dimKind == "Angle" && _dimPoints.Count == 3))) ||
+        (_tool == CanvasTool.ContinuousDimension && _contSecond.HasValue && !_contBaseline.HasValue);
+
+    public DrawingPoint? CommandOrigin => _tool switch
+    {
+        CanvasTool.ContinuousDimension => _contSecond ?? _contLast,
+        CanvasTool.Leader => _leaderPoints.Count > 0 ? _leaderPoints[^1] : null,
+        CanvasTool.DetailView => _detailCenter,
+        _ => IsDimensionTool() && _dimPoints.Count > 0 ? _dimPoints[^1] : null
+    };
 
     /// <summary>注入一个模型坐标点（用于数值输入命令栏，绕过屏幕↔模型转换）。</summary>
     public void SubmitModelPoint(DrawingPoint model)
@@ -532,46 +556,30 @@ public class ContourCanvas : Grid
 
     private void DrawDimensionPreview(SKCanvas canvas)
     {
-        if (_tool == CanvasTool.ContinuousDimension && _contLast != null)
-        {
-            using var contLine = new SKPaint
-            {
-                Style = SKPaintStyle.Stroke,
-                Color = ParseColor(_appearance.Dimension, new SKColor(61, 139, 255)),
-                StrokeWidth = 1.5f / _zoom,
-                PathEffect = _dashEffect,
-                IsAntialias = true
-            };
-            canvas.DrawLine(_contLast.Value.X, _contLast.Value.Y, _dimCursor.X, _dimCursor.Y, contLine);
-            return;
-        }
-        if (!IsDimensionTool() || _dimPoints.Count == 0)
-        {
-            return;
-        }
         SKColor color = ParseColor(_appearance.Dimension, new SKColor(61, 139, 255));
-        using var line = new SKPaint
+        if (_tool == CanvasTool.ContinuousDimension && _contLast is DrawingPoint first)
         {
-            Style = SKPaintStyle.Stroke,
-            Color = color,
-            StrokeWidth = 1.5f / _zoom,
-            PathEffect = _dashEffect,
-            IsAntialias = true
-        };
-        DrawingPoint last = _dimPoints[^1];
-        canvas.DrawLine(last.X, last.Y, _dimCursor.X, _dimCursor.Y, line);
-
-        if (_dimKind == "Aligned" && _dimPoints.Count == 2)
-        {
-            var preview = new DimensionItem
+            DrawingPoint second = _contSecond ?? _dimCursor;
+            if (_contSecond.HasValue || _contBaseline.HasValue)
             {
-                Kind = "Aligned",
-                First = _dimPoints[0],
-                Second = _dimPoints[1],
-                LinePosition = _dimCursor,
-                TextSize = DefaultTextSize
-            };
-            DrawDimensionGeometry(canvas, DimensionGeometry.Compute(preview, _dimensionStyle), color);
+                var preview = NewLinear(first, second, _contBaseline ?? _dimCursor, _contKind);
+                if (DimensionGeometry.Compute(preview, _dimensionStyle).Value > 0.001f)
+                    DrawDimensionGeometry(canvas, DimensionGeometry.Compute(preview, _dimensionStyle), color);
+            }
+            else DrawGuide(first, second);
+            return;
+        }
+        if (!IsDimensionTool() || _dimPoints.Count == 0) return;
+        var points = new List<DrawingPoint>(_dimPoints) { _dimCursor };
+        DimensionItem? item = BuildDimension(points);
+        if (item != null) DrawDimensionGeometry(canvas, DimensionGeometry.Compute(item, _dimensionStyle), color);
+        else DrawGuide(_dimPoints[^1], _dimCursor);
+
+        void DrawGuide(DrawingPoint a, DrawingPoint b)
+        {
+            using var line = new SKPaint { Style = SKPaintStyle.Stroke, Color = color,
+                StrokeWidth = 1.5f / _zoom, PathEffect = _dashEffect, IsAntialias = true };
+            canvas.DrawLine(a.X, a.Y, b.X, b.Y, line);
         }
     }
 
@@ -964,72 +972,78 @@ public class ContourCanvas : Grid
         CaptureMouse();
     }
 
+    private static DimensionItem NewLinear(DrawingPoint a, DrawingPoint b, DrawingPoint placement, string kind) =>
+        new DimensionItem { First = a, Second = b, LinePosition = placement, Kind = kind, TextSize = DefaultTextSize };
+
+    private DimensionItem? BuildDimension(IReadOnlyList<DrawingPoint> points)
+    {
+        int required = _dimKind switch { "Radius" or "Diameter" => 2, "Angle" => 4, _ => 3 };
+        if (points.Count != required) return null;
+        var item = new DimensionItem { Kind = _dimKind, First = points[0], Second = points[1], TextSize = DefaultTextSize };
+        if (IsLinearDimension()) item.LinePosition = points[2];
+        else if (_dimKind is "Angle" or "ArcLength")
+        {
+            item.Third = points[2];
+            if (_dimKind == "Angle") item.AngularPlacement = points[3];
+            if (_dimKind == "ArcLength" && !Circle3.TryFit(item.First, item.Second, item.Third, out _, out _)) return null;
+        }
+        float value = DimensionGeometry.Compute(item, _dimensionStyle).Value;
+        return float.IsFinite(value) && value > 0.001f ? item : null;
+    }
+
     private void HandleDimensionClick(DrawingPoint model)
     {
-        bool placement = _dimKind == "Aligned" && _dimPoints.Count == 2;
-        if (!placement && _dimPoints.Any(p => Distance(p, model) < 0.001f)) return;
-        if (_dimKind == "ArcLength" && _dimPoints.Count == 2 && !Circle3.TryFit(_dimPoints[0], _dimPoints[1], model, out _, out _)) return;
+        if (!float.IsFinite(model.X) || !float.IsFinite(model.Y)) return;
+        if (!IsPlacementStage() && _dimPoints.Any(p => Distance(p, model) < 0.001f)) return;
+        if (IsLinearDimension() && _dimPoints.Count == 1 &&
+            ((_dimKind == "Horizontal" && Math.Abs(model.X - _dimPoints[0].X) < 0.001f) ||
+             (_dimKind == "Vertical" && Math.Abs(model.Y - _dimPoints[0].Y) < 0.001f))) return;
         _dimCursor = model;
-        _dimPoints.Add(model);
-        int required = _dimKind is "Radius" or "Diameter" ? 2 : 3;
-        if (_dimPoints.Count >= required)
+        var points = new List<DrawingPoint>(_dimPoints) { model };
+        int required = _dimKind switch { "Radius" or "Diameter" => 2, "Angle" => 4, _ => 3 };
+        if (points.Count == required)
         {
-            PushUndo();
-            var item = new DimensionItem
-            {
-                Id = "dim-" + Guid.NewGuid().ToString("N").Substring(0, 8),
-                Kind = _dimKind,
-                TextSize = DefaultTextSize
-            };
-            if (_dimKind is "Radius" or "Diameter")
-            {
-                item.First = _dimPoints[0];
-                item.Second = _dimPoints[1];
-            }
-            else if (_dimKind is "Angle" or "ArcLength")
-            {
-                item.First = _dimPoints[0];
-                item.Second = _dimPoints[1];
-                item.Third = _dimPoints[2];
-            }
-            else
-            {
-                item.First = _dimPoints[0];
-                item.Second = _dimPoints[1];
-                item.LinePosition = _dimPoints[2];
-            }
-            _scene.Dimensions.Add(item);
+            var item = BuildDimension(points);
+            if (item == null) return;
+            CommitDimension(item);
             _dimPoints.Clear();
         }
+        else _dimPoints.Add(model);
+        _snap = null;
         _sk.InvalidateVisual();
+    }
+
+    private void CommitDimension(DimensionItem item)
+    {
+        item.Id = "dim-" + Guid.NewGuid().ToString("N");
+        PushUndo();
+        _scene.Dimensions.Add(item);
     }
 
     private void HandleContinuousClick(DrawingPoint model)
     {
-        if (_contLast == null)
+        if (!float.IsFinite(model.X) || !float.IsFinite(model.Y)) return;
+        _dimCursor = model;
+        if (_contLast == null) _contLast = model;
+        else if (_contBaseline == null && _contSecond == null)
         {
-            _contLast = model;
-            _dimCursor = model;
+            if (Distance(_contLast.Value, model) < 0.001f) return;
+            _contSecond = model;
+            _contKind = Math.Abs(model.X - _contLast.Value.X) >= Math.Abs(model.Y - _contLast.Value.Y)
+                ? "Horizontal" : "Vertical";
         }
         else
         {
-            float dx = model.X - _contLast.Value.X;
-            float dy = model.Y - _contLast.Value.Y;
-            float len = MathF.Sqrt(dx * dx + dy * dy);
-            var normal = len > 1e-6f ? new DrawingPoint(-dy / len, dx / len) : new DrawingPoint(0, 1);
-            var linePos = new DrawingPoint(_contLast.Value.X + normal.X * 500f, _contLast.Value.Y + normal.Y * 500f);
-            PushUndo();
-            _scene.Dimensions.Add(new DimensionItem
-            {
-                Id = "dim-" + Guid.NewGuid().ToString("N").Substring(0, 8),
-                Kind = "Aligned",
-                First = _contLast.Value,
-                Second = model,
-                LinePosition = linePos,
-                TextSize = DefaultTextSize
-            });
-            _contLast = model;
+            DrawingPoint second = _contSecond ?? model;
+            DrawingPoint baseline = _contBaseline ?? model;
+            var item = NewLinear(_contLast.Value, second, baseline, _contKind);
+            if (DimensionGeometry.Compute(item, _dimensionStyle).Value <= 0.001f) return;
+            CommitDimension(item);
+            _contBaseline = baseline;
+            _contLast = second;
+            _contSecond = null;
         }
+        _snap = null;
         _sk.InvalidateVisual();
     }
 
@@ -1177,9 +1191,9 @@ public class ContourCanvas : Grid
     {
         DrawingPoint raw = ScreenToModel(screen);
         // The third aligned-dimension point places the dimension line, not a measurement anchor.
-        bool placement = _tool == CanvasTool.Dimension && _dimPoints.Count == 2;
+        bool placement = IsPlacementStage();
         _snap = _snapEnabled && !placement && _model != null
-            ? SnapEngine.Find(_model.Polylines, raw, 8f / _zoom) : null;
+            ? SnapEngine.Find(_model.Polylines, raw, 8f / _zoom, CommandOrigin) : null;
         return _snap?.Point ?? raw;
     }
 
@@ -1264,10 +1278,10 @@ public class ContourCanvas : Grid
         foreach (DimensionItem d in _scene.Dimensions)
         {
             DimensionGeometry g = DimensionGeometry.Compute(d, _dimensionStyle);
-            if (DistanceToSegment(m, g.Start, g.End) <= threshold ||
-                DistanceToSegment(m, g.Ext1Start, g.Ext1End) <= threshold ||
-                DistanceToSegment(m, g.Ext2Start, g.Ext2End) <= threshold ||
-                Distance(m, g.TextPosition) <= g.TextSize * 0.5f)
+            if (g.Lines.Any(l => DistanceToSegment(m, l.A, l.B) <= threshold) ||
+                g.Arcs.Any(a => DistanceToPolyline(m, a, false) <= threshold) ||
+                g.Arrows.Any(a => DistanceToPolyline(m, a, true) <= threshold || Polygon.Contains(a, m)) ||
+                g.Texts.Any(t => Distance(m, t.Position) <= Math.Max(threshold, g.TextSize * 0.5f)))
             {
                 return d.Id;
             }

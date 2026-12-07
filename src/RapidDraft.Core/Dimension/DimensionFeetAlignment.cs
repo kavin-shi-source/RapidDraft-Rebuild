@@ -6,15 +6,23 @@ namespace RapidDraft.Core.Dimension;
 public static class DimensionFeetAlignment
 {
     public static bool CanAlign(DimensionItem item)
-        => item.Kind == "Aligned" && Distance(item.First, item.Second) > 0.001f;
+        => item.Kind switch
+        {
+            "Horizontal" => Math.Abs(item.Second.X - item.First.X) > 0.001f,
+            "Vertical" => Math.Abs(item.Second.Y - item.First.Y) > 0.001f,
+            "Aligned" => Distance(item.First, item.Second) > 0.001f &&
+                (Math.Abs(item.Second.X - item.First.X) <= 0.001f || Math.Abs(item.Second.Y - item.First.Y) <= 0.001f),
+            _ => false
+        };
 
     public static bool IsHorizontal(DimensionItem item)
-        => Math.Abs(item.Second.Y - item.First.Y) <= Math.Abs(item.Second.X - item.First.X);
+        => item.Kind == "Horizontal" || (item.Kind != "Vertical" && Math.Abs(item.Second.Y - item.First.Y) <= Math.Abs(item.Second.X - item.First.X));
 
     /// <summary>水平尺寸 → 脚点对齐到 Y=baseline.Y；垂直尺寸 → 对齐到 X=baseline.X。</summary>
     public static DimensionItem Align(DimensionItem item, PointF baseline)
     {
         var r = item.Clone();
+        if (!CanAlign(item)) return r;
         if (IsHorizontal(item))
         {
             r.First = new PointF(item.First.X, baseline.Y);

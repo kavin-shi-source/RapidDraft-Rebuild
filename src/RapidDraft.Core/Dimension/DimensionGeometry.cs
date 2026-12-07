@@ -54,7 +54,8 @@ public sealed class DimensionGeometry
             "Diameter" => Diameter(item, style),
             "Angle" => Angular(item, style),
             "ArcLength" => ArcLength(item, style),
-            _ => Aligned(item, style)
+            "Horizontal" or "Vertical" or "Aligned" => Aligned(item, style),
+            _ => throw new InvalidDataException("未知标注类型：" + item.Kind)
         };
     }
 
@@ -65,6 +66,8 @@ public sealed class DimensionGeometry
         var g = new DimensionGeometry();
         float dx = item.Second.X - item.First.X;
         float dy = item.Second.Y - item.First.Y;
+        if (item.Kind == "Horizontal") dy = 0;
+        if (item.Kind == "Vertical") dx = 0;
         float len = MathF.Sqrt(dx * dx + dy * dy);
 
         g.Dir = len > 1e-6f ? new PointF(dx / len, dy / len) : new PointF(1f, 0f);
@@ -73,17 +76,22 @@ public sealed class DimensionGeometry
 
         float offset = (item.LinePosition.X - item.First.X) * g.Normal.X
                      + (item.LinePosition.Y - item.First.Y) * g.Normal.Y;
+        float secondOffset = (item.LinePosition.X - item.Second.X) * g.Normal.X
+                           + (item.LinePosition.Y - item.Second.Y) * g.Normal.Y;
         float sign = offset >= 0f ? 1f : -1f;
+        float secondSign = secondOffset >= 0f ? 1f : -1f;
 
         g.Start = new PointF(item.First.X + g.Normal.X * offset, item.First.Y + g.Normal.Y * offset);
-        g.End = new PointF(item.Second.X + g.Normal.X * offset, item.Second.Y + g.Normal.Y * offset);
+        g.End = new PointF(item.Second.X + g.Normal.X * secondOffset, item.Second.Y + g.Normal.Y * secondOffset);
 
         float origin = sign * style.OriginOffset;
         float beyond = sign * style.ExtensionBeyond;
         g.Ext1Start = new PointF(item.First.X + g.Normal.X * origin, item.First.Y + g.Normal.Y * origin);
         g.Ext1End = new PointF(g.Start.X + g.Normal.X * beyond, g.Start.Y + g.Normal.Y * beyond);
-        g.Ext2Start = new PointF(item.Second.X + g.Normal.X * origin, item.Second.Y + g.Normal.Y * origin);
-        g.Ext2End = new PointF(g.End.X + g.Normal.X * beyond, g.End.Y + g.Normal.Y * beyond);
+        float secondOrigin = secondSign * style.OriginOffset;
+        float secondBeyond = secondSign * style.ExtensionBeyond;
+        g.Ext2Start = new PointF(item.Second.X + g.Normal.X * secondOrigin, item.Second.Y + g.Normal.Y * secondOrigin);
+        g.Ext2End = new PointF(g.End.X + g.Normal.X * secondBeyond, g.End.Y + g.Normal.Y * secondBeyond);
 
         float midX = (g.Start.X + g.End.X) / 2f;
         float midY = (g.Start.Y + g.End.Y) / 2f;
@@ -180,7 +188,10 @@ public sealed class DimensionGeometry
         g.Value = deg;
         g.Text = item.UserText ?? (deg.ToString("0", CultureInfo.InvariantCulture) + "°");
 
-        float ext = item.TextSize;
+        float radius = item.AngularPlacement is PointF placement
+            ? Circle3.Distance(item.First, placement) : item.TextSize * 0.5f;
+        radius = Math.Max(radius, 0.001f);
+        float ext = radius + Math.Max(0, style.ExtensionBeyond);
         PointF d1 = Normalize(new PointF(item.Second.X - item.First.X, item.Second.Y - item.First.Y));
         PointF d2 = Normalize(new PointF(item.Third.X - item.First.X, item.Third.Y - item.First.Y));
         var e1 = new PointF(item.First.X + d1.X * ext, item.First.Y + d1.Y * ext);
@@ -194,11 +205,13 @@ public sealed class DimensionGeometry
         float diff = Circle3.Normalize(a2 - a1);
         bool ccw = diff <= MathF.PI;
         float sweep = ccw ? diff : MathF.Tau - diff;
-        float rArc = ext * 0.5f;
-        g.Arcs.Add(Circle3.SampleArc(item.First, rArc, a1, ccw ? sweep : -sweep, 24));
+        float signedSweep = ccw ? sweep : -sweep;
+        var arc = Circle3.SampleArc(item.First, radius, a1, signedSweep, 48);
+        g.Arcs.Add(arc);
+        AddArcArrows(g, item.First, arc[0], arc[^1], signedSweep, radius);
 
         float midA = a1 + (ccw ? sweep / 2f : -sweep / 2f);
-        var textPoint = new PointF(item.First.X + MathF.Cos(midA) * ext * 1.3f, item.First.Y + MathF.Sin(midA) * ext * 1.3f);
+        var textPoint = new PointF(item.First.X + MathF.Cos(midA) * (radius + g.TextSize * 0.6f), item.First.Y + MathF.Sin(midA) * (radius + g.TextSize * 0.6f));
         g.TextPosition = textPoint;
         g.TextRotation = 0f;
         g.Texts.Add((textPoint, 0f, g.Text));
@@ -230,15 +243,24 @@ public sealed class DimensionGeometry
             g.Lines.Add((center, item.Third));
             g.Arcs.Add(Circle3.SampleArc(center, radius, a0, sweep, 48));
 
-            PointF dirAtEnd = Normalize(new PointF(item.Third.X - center.X, item.Third.Y - center.Y));
-            g.Arrows.Add(FilledArrow(item.Third, new PointF(-dirAtEnd.Y, dirAtEnd.X), g.ArrowSize));
-            g.Arrows.Add(FilledArrow(item.First, new PointF(dirAtEnd.Y, -dirAtEnd.X), g.ArrowSize));
+            AddArcArrows(g, center, item.First, item.Third, sweep, radius);
 
             g.TextPosition = item.Second;
             g.TextRotation = 0f;
             g.Texts.Add((item.Second, 0f, g.Text));
         }
         return g;
+    }
+
+    private static void AddArcArrows(DimensionGeometry g, PointF center, PointF start, PointF end, float sweep, float radius)
+    {
+        if (Math.Abs(sweep) <= 1e-6f) return;
+        float sign = MathF.Sign(sweep);
+        PointF a = Normalize(new PointF(start.X - center.X, start.Y - center.Y));
+        PointF b = Normalize(new PointF(end.X - center.X, end.Y - center.Y));
+        float size = Math.Min(g.ArrowSize, Math.Min(radius * 0.5f, radius * Math.Abs(sweep) * 0.4f));
+        g.Arrows.Add(FilledArrow(start, new PointF(-a.Y * sign, a.X * sign), size));
+        g.Arrows.Add(FilledArrow(end, new PointF(b.Y * sign, -b.X * sign), size));
     }
 
     private static PointF Normalize(PointF v)

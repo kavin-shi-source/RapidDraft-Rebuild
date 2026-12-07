@@ -32,12 +32,12 @@ public static class Circle3
         return true;
     }
 
-    /// <summary>从 start 到 end、经过 mid 的弧所对应的扫角（0..2π，逆时针为正）。</summary>
+    /// <summary>从 start 到 end、经过 mid 的弧所对应的扫角（-2π..2π，逆时针为正）。</summary>
     public static float SweepThrough(float startAngle, float endAngle, float midAngle)
     {
         float ccw = Normalize(endAngle - startAngle);
         float midRel = Normalize(midAngle - startAngle);
-        return midRel <= ccw ? ccw : MathF.Tau - ccw;
+        return midRel <= ccw ? ccw : ccw - MathF.Tau;
     }
 
     public static float Normalize(float angle)

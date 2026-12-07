@@ -3,18 +3,19 @@ using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Geometry;
 
-public enum SnapKind { Endpoint, Midpoint, Nearest }
+public enum SnapKind { Endpoint, Midpoint, Nearest, Intersection, Perpendicular }
 
 public readonly record struct SnapResult(PointF Point, SnapKind Kind);
 
 /// <summary>Resolve drawing-space pointer coordinates against visible polylines.</summary>
 public static class SnapEngine
 {
-    public static SnapResult? Find(IReadOnlyList<RenderPolyline> polylines, PointF pointer, float tolerance)
+    public static SnapResult? Find(IReadOnlyList<RenderPolyline> polylines, PointF pointer, float tolerance, PointF? reference = null)
     {
         if (!float.IsFinite(tolerance) || tolerance <= 0f) return null;
         SnapResult? anchor = null, nearest = null;
         float anchorDistance = tolerance * tolerance, nearestDistance = anchorDistance;
+        var localSegments = new List<(PointF A, PointF B)>();
         foreach (RenderPolyline poly in polylines)
         {
             if (poly.HiddenLine) continue;
@@ -29,7 +30,34 @@ public static class SnapEngine
                 if (lengthSquared <= 1e-12f) continue;
                 Consider(new PointF(a.X + dx * 0.5f, a.Y + dy * 0.5f), SnapKind.Midpoint);
                 float t = Math.Clamp(((pointer.X - a.X) * dx + (pointer.Y - a.Y) * dy) / lengthSquared, 0f, 1f);
-                Consider(new PointF(a.X + t * dx, a.Y + t * dy), SnapKind.Nearest);
+                var closest = new PointF(a.X + t * dx, a.Y + t * dy);
+                Consider(closest, SnapKind.Nearest);
+                float ex = closest.X - pointer.X, ey = closest.Y - pointer.Y;
+                if (ex * ex + ey * ey > tolerance * tolerance) continue;
+                localSegments.Add((a, b));
+                if (reference is PointF origin)
+                {
+                    float u = ((origin.X - a.X) * dx + (origin.Y - a.Y) * dy) / lengthSquared;
+                    if (u >= 0f && u <= 1f) Consider(new PointF(a.X + u * dx, a.Y + u * dy), SnapKind.Perpendicular);
+                }
+            }
+        }
+        // Only segments already within the pointer aperture are paired. Bound the
+        // quadratic work in very dense drawings; existing snap modes still work.
+        if (localSegments.Count <= 256)
+        {
+            for (int i = 0; i < localSegments.Count; i++)
+            for (int j = i + 1; j < localSegments.Count; j++)
+            {
+                var (a, b) = localSegments[i];
+                var (c, d) = localSegments[j];
+                double rx = b.X - a.X, ry = b.Y - a.Y, sx = d.X - c.X, sy = d.Y - c.Y;
+                double det = rx * sy - ry * sx;
+                if (Math.Abs(det) <= 1e-10 * Math.Sqrt((rx * rx + ry * ry) * (sx * sx + sy * sy))) continue;
+                double qx = c.X - a.X, qy = c.Y - a.Y;
+                double t = (qx * sy - qy * sx) / det, u = (qx * ry - qy * rx) / det;
+                if (t >= 0 && t <= 1 && u >= 0 && u <= 1)
+                    Consider(new PointF((float)(a.X + t * rx), (float)(a.Y + t * ry)), SnapKind.Intersection);
             }
         }
         return anchor ?? nearest;
@@ -42,7 +70,7 @@ public static class SnapEngine
             {
                 if (d <= nearestDistance) { nearestDistance = d; nearest = new SnapResult(point, kind); }
             }
-            else if (d < anchorDistance || (d == anchorDistance && (anchor == null || kind == SnapKind.Endpoint)))
+            else if (d < anchorDistance || (d == anchorDistance && (anchor == null || kind == SnapKind.Intersection || (kind == SnapKind.Endpoint && anchor.Value.Kind != SnapKind.Intersection))))
             {
                 anchorDistance = d;
                 anchor = new SnapResult(point, kind);

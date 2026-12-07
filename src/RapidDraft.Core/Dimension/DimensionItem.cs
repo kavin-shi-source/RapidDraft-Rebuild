@@ -22,6 +22,9 @@ public sealed class DimensionItem
     /// <summary>尺寸线上的一点（决定偏移方向与距离）。</summary>
     public PointF LinePosition { get; set; }
 
+    /// <summary>Optional angular dimension placement; null preserves legacy project behavior.</summary>
+    public PointF? AngularPlacement { get; set; }
+
     /// <summary>可选文字覆盖；null 时显示实测值。</summary>
     public string? UserText { get; set; }
 
@@ -35,6 +38,7 @@ public sealed class DimensionItem
         Second = Second,
         Third = Third,
         LinePosition = LinePosition,
+        AngularPlacement = AngularPlacement,
         UserText = UserText,
         TextSize = TextSize
     };
@@ -45,5 +49,6 @@ public sealed class DimensionItem
         Second = new PointF(Second.X + dx, Second.Y + dy);
         Third = new PointF(Third.X + dx, Third.Y + dy);
         LinePosition = new PointF(LinePosition.X + dx, LinePosition.Y + dy);
+        if (AngularPlacement is PointF p) AngularPlacement = new PointF(p.X + dx, p.Y + dy);
     }
 }
