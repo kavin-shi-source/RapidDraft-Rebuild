@@ -52,9 +52,34 @@ public sealed class ExportSceneDto
                 Include(new PointF(label.Right, label.Bottom));
             }
         }
+        foreach (var text in Texts) IncludeLabel(text.Position, text.Rotation, text.Value, text.Size);
+        foreach (var leader in Leaders)
+        {
+            var points = leader.EffectivePoints;
+            foreach (var p in points) Include(p);
+            if (points.Count > 0) IncludeLabel(points[^1], 0, leader.Text, leader.TextSize);
+        }
+        foreach (var hatch in Hatches) foreach (var p in hatch.Region) Include(p);
+        foreach (var frame in Frames)
+        {
+            Include(new PointF(frame.Bounds.Left, frame.Bounds.Top));
+            Include(new PointF(frame.Bounds.Right, frame.Bounds.Bottom));
+        }
+        foreach (var detail in DetailViews)
+        {
+            foreach (var p in detail.DestinationCircle()) Include(p);
+            foreach (var path in detail.Content) foreach (var p in path.Points) Include(p);
+        }
         if (bounds.Width <= 0) bounds.Inflate(0.5f, 0);
         if (bounds.Height <= 0) bounds.Inflate(0, 0.5f);
         return bounds;
+
+        void IncludeLabel(PointF position, float rotation, string text, float size)
+        {
+            var label = DimensionCollisionLayout.LabelBounds(position, rotation, text, size);
+            Include(new PointF(label.Left, label.Top));
+            Include(new PointF(label.Right, label.Bottom));
+        }
 
         void Include(PointF point)
         {

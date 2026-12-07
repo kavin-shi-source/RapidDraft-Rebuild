@@ -23,6 +23,8 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install ezdxf==1.4.4
       - run: python tests/validate_dxf.py dxf-validation/roundtrip.dxf
+      - run: python -m pip install pymupdf==1.26.7
+      - run: python tests/validate_pdf.py dxf-validation/large-stage.pdf
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -30,3 +32,4 @@ jobs:
           path: |
             **/TestResults/*.trx
             dxf-validation/*.dxf
+            dxf-validation/*.pdf

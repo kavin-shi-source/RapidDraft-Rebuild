@@ -9,7 +9,7 @@ public sealed record MaxPathCandidate(string? Year, string? Path, string Source)
 /// <summary>包目录：产品名 + 支持的 Max 年份 → 注册表版本号。</summary>
 public sealed class PackageCatalog
 {
-    public string ProductName { get; set; } = "RapidDraft";
+    public string ProductName { get; set; } = "kavin_shi‘s 3AD";
     public string ProductSubtitle { get; set; } = "施工图绘制系统";
     public string ScriptFolderName { get; set; } = "RapidDraft";
     public List<PackageVersion> Versions { get; set; } = new List<PackageVersion>();

@@ -6,27 +6,25 @@ using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Export;
 
-/// <summary>本地 PDF 渲染器：SkiaSharp SKDocument.CreatePdf，毫米 → 磅（72/25.4），模型 Y 轴向上翻转。</summary>
+/// <summary>Vector PDF on a bounded paper page, with paper-space stroke widths.</summary>
 public static class PdfRenderer
 {
     private const float PointsPerMm = 72f / 25.4f;
 
     public static void Render(ExportSceneDto dto, Stream output)
     {
-        var b = dto.BoundsIncludingDimensions();
-        float pageW = b.Width * PointsPerMm;
-        float pageH = b.Height * PointsPerMm;
-
-        var document = SKDocument.CreatePdf(output);
-        SKCanvas canvas = document.BeginPage(pageW, pageH);
+        var layout = PdfPageLayout.Fit(dto);
+        var b = layout.Bounds;
+        float modelToPaper = layout.Scale;
+        using var document = SKDocument.CreatePdf(output);
+        SKCanvas canvas = document.BeginPage(layout.WidthMm * PointsPerMm, layout.HeightMm * PointsPerMm);
         try
         {
             canvas.Clear(SKColors.White);
 
-            float minX = b.Left;
-            float maxY = b.Bottom;
-            canvas.Translate(-minX * PointsPerMm, maxY * PointsPerMm);
-            canvas.Scale(PointsPerMm, -PointsPerMm);
+            canvas.Translate(layout.OffsetX * PointsPerMm, layout.OffsetY * PointsPerMm);
+            canvas.Scale(PointsPerMm * modelToPaper, -PointsPerMm * modelToPaper);
+            canvas.Translate(-b.Left, -b.Bottom);
 
             foreach (ColorPlanTriangle t in dto.ColorPlans)
             {
@@ -46,12 +44,12 @@ public static class PdfRenderer
 
             foreach (ExportPolylineDto p in dto.Polylines)
             {
-                DrawPolyline(canvas, p);
+                DrawPolyline(canvas, p, modelToPaper);
             }
 
             foreach (DimensionGeometry d in dto.Dimensions)
             {
-                DrawDimension(canvas, d);
+                DrawDimension(canvas, d, modelToPaper);
             }
 
             foreach (TextItem t in dto.Texts)
@@ -63,7 +61,7 @@ public static class PdfRenderer
             {
                 Style = SKPaintStyle.Stroke,
                 Color = SKColors.Black,
-                StrokeWidth = 0.05f,
+                StrokeWidth = Math.Max(0.05f, 0.13f) / modelToPaper,
                 IsAntialias = true
             };
             using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = SKColors.Black, IsAntialias = true };
@@ -79,7 +77,7 @@ public static class PdfRenderer
             {
                 Style = SKPaintStyle.Stroke,
                 Color = new SKColor(128, 128, 128),
-                StrokeWidth = 0.05f,
+                StrokeWidth = Math.Max(0.05f, 0.13f) / modelToPaper,
                 IsAntialias = true
             };
             foreach (HatchItem h in dto.Hatches)
@@ -94,14 +92,14 @@ public static class PdfRenderer
             {
                 Style = SKPaintStyle.Stroke,
                 Color = SKColors.Black,
-                StrokeWidth = 0.5f,
+                StrokeWidth = Math.Max(0.5f, 0.13f) / modelToPaper,
                 IsAntialias = true
             };
             using var frameThin = new SKPaint
             {
                 Style = SKPaintStyle.Stroke,
                 Color = SKColors.Black,
-                StrokeWidth = 0.3f,
+                StrokeWidth = Math.Max(0.3f, 0.13f) / modelToPaper,
                 IsAntialias = true
             };
             foreach (FrameItem f in dto.Frames)
@@ -117,14 +115,14 @@ public static class PdfRenderer
             {
                 Style = SKPaintStyle.Stroke,
                 Color = SKColors.Black,
-                StrokeWidth = 0.15f,
+                StrokeWidth = Math.Max(0.15f, 0.13f) / modelToPaper,
                 IsAntialias = true
             };
             using var detailContent = new SKPaint
             {
                 Style = SKPaintStyle.Stroke,
                 Color = SKColors.Black,
-                StrokeWidth = 0.2f,
+                StrokeWidth = Math.Max(0.2f, 0.13f) / modelToPaper,
                 IsAntialias = true
             };
             foreach (DetailViewItem dv in dto.DetailViews)
@@ -143,13 +141,13 @@ public static class PdfRenderer
         document.Close();
     }
 
-    private static void DrawDimension(SKCanvas canvas, DimensionGeometry d)
+    private static void DrawDimension(SKCanvas canvas, DimensionGeometry d, float modelToPaper)
     {
         using var thin = new SKPaint
         {
             Style = SKPaintStyle.Stroke,
             Color = SKColors.Black,
-            StrokeWidth = 0.05f,
+            StrokeWidth = Math.Max(0.05f, 0.13f) / modelToPaper,
             IsAntialias = true
         };
         foreach ((System.Drawing.PointF p1, System.Drawing.PointF p2) in d.Lines)
@@ -245,7 +243,7 @@ public static class PdfRenderer
         return path;
     }
 
-    private static void DrawPolyline(SKCanvas canvas, ExportPolylineDto p)
+    private static void DrawPolyline(SKCanvas canvas, ExportPolylineDto p, float modelToPaper)
     {
         using var path = new SKPath();
         for (int i = 0; i < p.Points.Count; i++)
@@ -269,14 +267,14 @@ public static class PdfRenderer
         {
             Style = SKPaintStyle.Stroke,
             Color = SKColors.Black,
-            StrokeWidth = p.Width,
+            StrokeWidth = Math.Max(p.Width, 0.18f) / modelToPaper,
             IsAntialias = true,
             StrokeJoin = SKStrokeJoin.Round
         };
 
         if (p.Dashed)
         {
-            using var dash = SKPathEffect.CreateDash(new float[] { p.Width * 2f, p.Width * 1.5f }, 0f);
+            using var dash = SKPathEffect.CreateDash(new float[] { 2f / modelToPaper, 1f / modelToPaper }, 0f);
             paint.PathEffect = dash;
             canvas.DrawPath(path, paint);
         }

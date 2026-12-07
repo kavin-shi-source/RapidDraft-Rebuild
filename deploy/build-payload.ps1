@@ -22,5 +22,31 @@ Copy-Item (Join-Path $root 'deploy\max\RapidDraft.Main.ms') $scripts -Force
 Copy-Item (Join-Path $root 'deploy\max\RapidDraft-RapidDraft.mcr') (Join-Path $payload 'UserMacros') -Force
 Copy-Item (Join-Path $root 'deploy\Uninstall.ps1') $scripts -Force
 
+# Legacy icon strips are supported by macroScript icon: and usericons in 3ds Max.
+Add-Type -AssemblyName System.Drawing
+$iconDir = Join-Path $payload 'UserIcons'
+New-Item -ItemType Directory -Force -Path $iconDir | Out-Null
+$sourceIcon = [System.Drawing.Image]::FromFile((Join-Path $root 'deploy\max\3AD-icon.png'))
+try {
+    foreach ($size in @(16,24)) {
+        $color = [System.Drawing.Bitmap]::new($size,$size,[System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $alpha = [System.Drawing.Bitmap]::new($size,$size,[System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $g = [System.Drawing.Graphics]::FromImage($color)
+        $scaled = [System.Drawing.Bitmap]::new($sourceIcon,$size,$size)
+        try {
+            $g.Clear([System.Drawing.Color]::Black)
+            $g.DrawImage($scaled,0,0,$size,$size)
+            for ($y=0; $y -lt $size; $y++) {
+                for ($x=0; $x -lt $size; $x++) {
+                    $a = [int]$scaled.GetPixel($x,$y).A
+                    $alpha.SetPixel($x,$y,[System.Drawing.Color]::FromArgb($a,$a,$a))
+                }
+            }
+            $color.Save((Join-Path $iconDir "Kavin3AD_${size}i.bmp"),[System.Drawing.Imaging.ImageFormat]::Bmp)
+            $alpha.Save((Join-Path $iconDir "Kavin3AD_${size}a.bmp"),[System.Drawing.Imaging.ImageFormat]::Bmp)
+        } finally { $g.Dispose(); $color.Dispose(); $alpha.Dispose(); $scaled.Dispose() }
+    }
+} finally { $sourceIcon.Dispose() }
+
 Write-Host "payload 已生成：$payload"
 Write-Host '注意：把 payload\ 放到 RapidDraft.Installer.exe 同目录后运行安装器。'

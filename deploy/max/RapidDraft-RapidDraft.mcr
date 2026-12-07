@@ -1,9 +1,9 @@
-macroScript RapidDraft
+﻿macroScript RapidDraft
 category:"RapidDraft"
 internalCategory:"RapidDraft"
-toolTip:"RapidDraft 施工图绘制系统"
-buttonText:"RapidDraft"
-icon:#("RapidDraft", 1)
+toolTip:"kavin_shi‘s 施工图绘制系统"
+buttonText:"kavin_shi‘s 施工图绘制系统"
+icon:#("Kavin3AD", 1)
 (
     on execute do
     (
