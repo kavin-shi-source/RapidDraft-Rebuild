@@ -25,6 +25,48 @@ public static class SilhouetteExtractor
             return result;
         }
 
+        // 焊接：按坐标（0.001mm 精度）合并重复顶点，重索引面；否则非焊接网格会把每条面边界边都当独立边
+        var map = new Dictionary<string, int>();
+        var weldedVerts = new List<float[]>();
+        var weldedFaces = new List<int[]>();
+        var weldedNormals = new List<float[]>();
+        for (int fi = 0; fi < obj.Faces.Count; fi++)
+        {
+            int[] face = obj.Faces[fi];
+            if (face.Length < 3)
+            {
+                continue;
+            }
+            var newFace = new int[3];
+            bool ok = true;
+            for (int i = 0; i < 3; i++)
+            {
+                if (face[i] < 0 || face[i] >= obj.Vertices.Count)
+                {
+                    ok = false;
+                    break;
+                }
+                float[] v = obj.Vertices[face[i]];
+                int ix = (int)MathF.Round(v[0] * 1000f);
+                int iy = (int)MathF.Round(v[1] * 1000f);
+                int iz = (int)MathF.Round(v[2] * 1000f);
+                string key = ix.ToString(CultureInfo.InvariantCulture) + "," + iy + "," + iz;
+                if (!map.TryGetValue(key, out int idx))
+                {
+                    idx = weldedVerts.Count;
+                    map[key] = idx;
+                    weldedVerts.Add(v);
+                }
+                newFace[i] = idx;
+            }
+            if (!ok)
+            {
+                continue;
+            }
+            weldedFaces.Add(newFace);
+            weldedNormals.Add(fi < obj.Normals.Count ? obj.Normals[fi] : new float[] { 0f, 0f, 1f });
+        }
+
         Func<float[], bool> isFront = view switch
         {
             "前视图" => n => n[1] > 0,
@@ -41,15 +83,10 @@ public static class SilhouetteExtractor
         var total = new Dictionary<string, int>();
         var front = new Dictionary<string, int>();
 
-        for (int fi = 0; fi < obj.Faces.Count; fi++)
+        for (int fi = 0; fi < weldedFaces.Count; fi++)
         {
-            int[] face = obj.Faces[fi];
-            if (face.Length < 3)
-            {
-                continue;
-            }
-            float[] normal = fi < obj.Normals.Count ? obj.Normals[fi] : new float[] { 0f, 0f, 1f };
-            bool isF = isFront(normal);
+            int[] face = weldedFaces[fi];
+            bool isF = isFront(weldedNormals[fi]);
 
             AddEdge(total, front, face[0], face[1], isF);
             AddEdge(total, front, face[1], face[2], isF);
@@ -60,17 +97,18 @@ public static class SilhouetteExtractor
         {
             int t = kv.Value;
             int fc = front.TryGetValue(kv.Key, out int f) ? f : 0;
-            if (t == 1 || (t == 2 && fc == 1))
+            // 只取「前/后面分界边」（真正的剪影轮廓）；t==1 的开放边界边多为非流形内部接缝，剔除
+            if (t == 2 && fc == 1)
             {
                 int sep = kv.Key.IndexOf('_');
                 int vi1 = int.Parse(kv.Key.AsSpan(0, sep), CultureInfo.InvariantCulture);
                 int vi2 = int.Parse(kv.Key.AsSpan(sep + 1), CultureInfo.InvariantCulture);
-                if (vi1 < 0 || vi2 < 0 || vi1 >= obj.Vertices.Count || vi2 >= obj.Vertices.Count)
+                if (vi1 < 0 || vi2 < 0 || vi1 >= weldedVerts.Count || vi2 >= weldedVerts.Count)
                 {
                     continue;
                 }
-                PointF a = project(obj.Vertices[vi1]);
-                PointF b = project(obj.Vertices[vi2]);
+                PointF a = project(weldedVerts[vi1]);
+                PointF b = project(weldedVerts[vi2]);
                 result.Add(new RenderPolyline
                 {
                     ObjectId = obj.Id,
