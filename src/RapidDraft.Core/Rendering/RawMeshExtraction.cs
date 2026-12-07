@@ -119,6 +119,144 @@ public static class SilhouetteExtractor
                 });
             }
         }
+        return ChainAndSimplify(result);
+    }
+
+    /// <summary>把 2 点线段按端点接成折线，并合并共线的中间点（简化轮廓）。</summary>
+    private static List<RenderPolyline> ChainAndSimplify(List<RenderPolyline> edges)
+    {
+        if (edges.Count <= 1)
+        {
+            return edges;
+        }
+
+        var ptToEdges = new Dictionary<string, List<int>>();
+        for (int i = 0; i < edges.Count; i++)
+        {
+            AddPoint(ptToEdges, edges[i].Points[0], i);
+            AddPoint(ptToEdges, edges[i].Points[^1], i);
+        }
+
+        var used = new bool[edges.Count];
+        var result = new List<RenderPolyline>();
+
+        for (int i = 0; i < edges.Count; i++)
+        {
+            if (used[i])
+            {
+                continue;
+            }
+            used[i] = true;
+            var pts = new List<PointF> { edges[i].Points[0], edges[i].Points[1] };
+
+            // 向后扩展
+            while (true)
+            {
+                string key = KeyOf(pts[^1]);
+                if (!ptToEdges.TryGetValue(key, out List<int>? list))
+                {
+                    break;
+                }
+                int next = -1;
+                foreach (int e in list)
+                {
+                    if (!used[e])
+                    {
+                        next = e;
+                        break;
+                    }
+                }
+                if (next < 0)
+                {
+                    break;
+                }
+                used[next] = true;
+                PointF other = KeyOf(edges[next].Points[0]) == key ? edges[next].Points[^1] : edges[next].Points[0];
+                pts.Add(other);
+            }
+
+            // 向前扩展
+            while (true)
+            {
+                string key = KeyOf(pts[0]);
+                if (!ptToEdges.TryGetValue(key, out List<int>? list))
+                {
+                    break;
+                }
+                int next = -1;
+                foreach (int e in list)
+                {
+                    if (!used[e])
+                    {
+                        next = e;
+                        break;
+                    }
+                }
+                if (next < 0)
+                {
+                    break;
+                }
+                used[next] = true;
+                PointF other = KeyOf(edges[next].Points[0]) == key ? edges[next].Points[^1] : edges[next].Points[0];
+                pts.Insert(0, other);
+            }
+
+            List<PointF> merged = MergeCollinear(pts);
+            if (merged.Count >= 2)
+            {
+                result.Add(new RenderPolyline
+                {
+                    ObjectId = edges[i].ObjectId,
+                    View = edges[i].View,
+                    Closed = false,
+                    HiddenLine = false,
+                    Points = merged
+                });
+            }
+        }
+        return result;
+    }
+
+    private static void AddPoint(Dictionary<string, List<int>> map, PointF p, int edgeIdx)
+    {
+        string key = KeyOf(p);
+        if (!map.TryGetValue(key, out List<int>? list))
+        {
+            list = new List<int>();
+            map[key] = list;
+        }
+        list.Add(edgeIdx);
+    }
+
+    private static string KeyOf(PointF p)
+    {
+        int x = (int)MathF.Round(p.X * 1000f);
+        int y = (int)MathF.Round(p.Y * 1000f);
+        return x.ToString(CultureInfo.InvariantCulture) + "," + y.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static List<PointF> MergeCollinear(List<PointF> pts)
+    {
+        if (pts.Count <= 2)
+        {
+            return pts;
+        }
+        var result = new List<PointF> { pts[0] };
+        for (int i = 1; i < pts.Count - 1; i++)
+        {
+            PointF a = pts[i - 1];
+            PointF b = pts[i];
+            PointF c = pts[i + 1];
+            float cross = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+            float acLen = MathF.Sqrt((c.X - a.X) * (c.X - a.X) + (c.Y - a.Y) * (c.Y - a.Y));
+            float dist = acLen > 1e-6f ? MathF.Abs(cross) / acLen : 0f;
+            // 中间点到前后两点连线的垂直距离 > 0.01mm 才保留（否则视为共线合并掉）
+            if (dist > 0.01f)
+            {
+                result.Add(b);
+            }
+        }
+        result.Add(pts[^1]);
         return result;
     }
 
