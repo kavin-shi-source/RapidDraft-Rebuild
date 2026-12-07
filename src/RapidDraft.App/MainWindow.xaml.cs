@@ -414,7 +414,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ExportButton_Click(object sender, RoutedEventArgs e)
+    private async void ExportButton_Click(object sender, RoutedEventArgs e)
     {
         if (_document == null)
         {
@@ -433,12 +433,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        ExportButton.IsEnabled = false;
         try
         {
             var model = RenderModel.From(_document);
-            var dto = ExportSceneDto.From(model, Canvas.Scene, _dimensionStyle, _layers);
+            var dto = ExportSceneDto.From(model, Canvas.Scene.Clone(), _dimensionStyle, _layers);
             string format = Path.GetExtension(dialog.FileName).TrimStart('.').ToLowerInvariant();
-            ExportService.Export(dto, format, dialog.FileName);
+            string path = dialog.FileName;
+            StatusText.Text = "正在导出…";
+            await Task.Run(() => ExportService.Export(dto, format, path));
             StatusText.Text = $"已导出：{dialog.FileName}";
         }
         catch (Exception ex)
@@ -446,6 +449,10 @@ public partial class MainWindow : Window
             MessageBox.Show("导出失败：" + ex.Message, "RapidDraft",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             StatusText.Text = "导出失败";
+        }
+        finally
+        {
+            ExportButton.IsEnabled = true;
         }
     }
 }

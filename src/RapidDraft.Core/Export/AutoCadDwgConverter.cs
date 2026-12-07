@@ -11,7 +11,7 @@ namespace RapidDraft.Core.Export;
 /// </summary>
 public static class AutoCadDwgConverter
 {
-    private const int ConsoleTimeoutMilliseconds = 30000;
+    private const int ConsoleTimeoutMilliseconds = 120000;
 
     public static AutoCadDwgConversionResult Convert(string dxfPath, string dwgPath)
     {
@@ -26,64 +26,64 @@ public static class AutoCadDwgConverter
         }
 
         var errors = new List<string>();
+        string target = Path.GetFullPath(dwgPath);
+        string directory = Path.GetDirectoryName(target) ?? Path.GetTempPath();
+        Directory.CreateDirectory(directory);
         foreach (string console in consoles)
         {
             string label = Path.GetFileName(Path.GetDirectoryName(console)) ?? "AutoCAD";
-            string script = Path.Combine(Path.GetTempPath(), "RapidDraft_DWG_" + Guid.NewGuid().ToString("N") + ".scr");
+            string job = Path.Combine(Path.GetTempPath(), "RapidDraft_DWG_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(job);
+            string input = Path.Combine(job, "input.dxf");
+            string script = Path.Combine(job, "convert.scr");
+            string stage = Path.Combine(directory, ".RapidDraft_" + Guid.NewGuid().ToString("N") + ".dwg");
             try
             {
-                string? dir = Path.GetDirectoryName(Path.GetFullPath(dwgPath));
-                if (!string.IsNullOrWhiteSpace(dir))
+                File.Copy(dxfPath, input);
+                File.WriteAllText(script, BuildSaveScript(stage), new UTF8Encoding(false));
+                var startInfo = new ProcessStartInfo
                 {
-                    Directory.CreateDirectory(dir);
-                }
-                if (File.Exists(dwgPath))
-                {
-                    File.Delete(dwgPath);
-                }
-                File.WriteAllText(script, BuildSaveScript(dwgPath), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-
-                using var process = new Process
-                {
-                    StartInfo = new ProcessStartInfo
-                    {
-                        FileName = console,
-                        Arguments = $"/i \"{dxfPath}\" /s \"{script}\" /l en-US",
-                        WorkingDirectory = dir ?? Path.GetTempPath(),
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                        WindowStyle = ProcessWindowStyle.Hidden
-                    }
+                    FileName = console,
+                    WorkingDirectory = job,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
                 };
-                if (!process.Start())
+                startInfo.ArgumentList.Add("/i"); startInfo.ArgumentList.Add(input);
+                startInfo.ArgumentList.Add("/s"); startInfo.ArgumentList.Add(script);
+                startInfo.ArgumentList.Add("/l"); startInfo.ArgumentList.Add("en-US");
+                File.WriteAllText(Path.Combine(job, "command.txt"), console + Environment.NewLine + string.Join(Environment.NewLine, startInfo.ArgumentList));
+                using (var process = new Process { StartInfo = startInfo })
+                using (var stdout = File.Create(Path.Combine(job, "stdout.log")))
+                using (var stderr = File.Create(Path.Combine(job, "stderr.log")))
                 {
-                    throw new InvalidOperationException("进程未能启动。");
+                    if (!process.Start()) throw new InvalidOperationException("进程未能启动。");
+                    Task output = process.StandardOutput.BaseStream.CopyToAsync(stdout);
+                    Task error = process.StandardError.BaseStream.CopyToAsync(stderr);
+                    if (!process.WaitForExit(ConsoleTimeoutMilliseconds))
+                    {
+                        try { process.Kill(entireProcessTree: true); process.WaitForExit(5000); } catch { }
+                        throw new TimeoutException(label + " 转换超时。");
+                    }
+                    Task.WhenAll(output, error).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+                    if (process.ExitCode != 0)
+                        throw new InvalidOperationException($"{label} 返回错误代码 {process.ExitCode}。");
                 }
-                if (!process.WaitForExit(ConsoleTimeoutMilliseconds))
-                {
-                    try { process.Kill(); } catch { }
-                    throw new TimeoutException(label + " 转换超时。");
-                }
-                if (process.ExitCode != 0)
-                {
-                    throw new InvalidOperationException($"{label} 返回错误代码 {process.ExitCode}。");
-                }
-                if (!IsValidDwg(dwgPath))
-                {
-                    throw new InvalidDataException(label + " 未生成有效的 DWG 文件。");
-                }
+                if (!IsValidDwg(stage)) throw new InvalidDataException(label + " 未生成有效的 DWG 文件头。");
 
+                // Publish only after conversion succeeds. Never delete the previous drawing on failure.
+                if (File.Exists(target)) File.Replace(stage, target, null);
+                else File.Move(stage, target);
                 try { AppConfiguration.WriteAllText("dwg-core-console.txt", console); } catch { }
+                try { Directory.Delete(job, recursive: true); } catch { }
                 return new AutoCadDwgConversionResult(true, console, null);
             }
             catch (Exception ex)
             {
-                errors.Add(label + "：" + ex.Message);
-                try { if (File.Exists(dwgPath)) File.Delete(dwgPath); } catch { }
-            }
-            finally
-            {
-                try { if (File.Exists(script)) File.Delete(script); } catch { }
+                errors.Add(label + "：" + ex.Message + "；诊断文件：" + job);
+                try { File.WriteAllText(Path.Combine(job, "error.txt"), ex.ToString()); } catch { }
+                try { if (File.Exists(stage)) File.Move(stage, Path.Combine(job, "partial.dwg")); } catch { }
             }
         }
         return AutoCadDwgConversionResult.Failed(string.Join("；", errors));
@@ -92,7 +92,7 @@ public static class AutoCadDwgConverter
     public static string BuildSaveScript(string dwgPath)
     {
         string path = Path.GetFullPath(dwgPath).Replace('\\', '/').Replace("\"", "\"\"");
-        return "_.DIMREGEN\r\n_.REGENALL\r\n_.SAVEAS\r\n2018\r\n\"" + path + "\"\r\n_.QUIT\r\n";
+        return "_.SAVEAS\r\n2018\r\n\"" + path + "\"\r\n_.QUIT\r\n";
     }
 
     public static bool IsValidDwg(string path)

@@ -34,6 +34,9 @@ public class SvgDxfTests
     {
         string dxf = DxfRenderer.Render(LoadDto());
         Assert.Contains("LWPOLYLINE", dxf);
+        Assert.Contains("100\nAcDbPolyline\n", dxf);
+        Assert.Contains("100\nAcDbEntity\n", dxf);
+        Assert.Contains("9\n$INSUNITS\n70\n4\n", dxf);
         Assert.Contains("8\n0", dxf);      // 图层 0
         Assert.Contains("70\n1", dxf);     // 闭合标志位
         Assert.DoesNotContain("NaN", dxf);
@@ -168,5 +171,8 @@ public class SvgDxfTests
         var p = Assert.Single(dto.Polylines);
         Assert.Equal("粗线", p.CadLayer);
         Assert.Equal(0.5f, p.Width, 3);
+        string dxf = DxfRenderer.Render(dto);
+        Assert.Contains("8\n粗线\n", dxf);
+        Assert.Contains("2\n粗线\n", dxf);
     }
 }

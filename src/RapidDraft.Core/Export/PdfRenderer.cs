@@ -215,10 +215,11 @@ public static class PdfRenderer
     {
         using var font = new SKFont { Size = size };
         using var text = new SKPaint { Color = SKColors.Black, IsAntialias = true };
-        float deg = -rotationRad * 180f / MathF.PI;
+        float deg = rotationRad * 180f / MathF.PI;
         canvas.Save();
         canvas.Translate(x, y);
         canvas.RotateDegrees(deg);
+        canvas.Scale(1f, -1f);
         canvas.DrawText(value, 0f, size * 0.35f, SKTextAlign.Center, font, text);
         canvas.Restore();
     }

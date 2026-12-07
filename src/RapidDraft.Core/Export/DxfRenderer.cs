@@ -4,155 +4,186 @@ using System.Text;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Hatch;
-using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Export;
 
-/// <summary>本地 DXF 渲染器（R2010 / AC1024）：LWPOLYLINE + LINE + SOLID + TEXT 实体，单图层 "0"，Y 轴向上（CAD 原生方向）。</summary>
+/// <summary>Write AC1024 (DXF 2010), in millimetres, with model-space ownership and entity subclass markers.</summary>
 public static class DxfRenderer
 {
-    private static string F(float v) => v.ToString("0.####", CultureInfo.InvariantCulture);
-
     public static string Render(ExportSceneDto dto)
     {
-        var sb = new StringBuilder();
-        sb.Append("0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1024\n0\nENDSEC\n");
-        sb.Append("0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n1\n");
-        sb.Append("0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nCONTINUOUS\n");
-        sb.Append("0\nENDTAB\n0\nENDSEC\n");
-        sb.Append("0\nSECTION\n2\nENTITIES\n");
-
+        var w = new Writer();
+        w.Begin(dto.Polylines.Select(p => p.CadLayer));
         foreach (ColorPlanTriangle t in dto.ColorPlans)
-        {
-            AppendSolidEntity(sb, new List<PointF> { t.P1, t.P2, t.P3 });
-        }
-
+            w.Solid(new[] { t.P1, t.P2, t.P3 });
         foreach (ExportPolylineDto p in dto.Polylines)
-        {
-            sb.Append("0\nLWPOLYLINE\n8\n0\n");
-            sb.Append("90\n").Append(p.Points.Count).Append('\n');
-            sb.Append("70\n").Append(p.Closed ? 1 : 0).Append('\n');
-            sb.Append("43\n").Append(F(p.Width)).Append('\n');
-            foreach (PointF pt in p.Points)
-            {
-                sb.Append("10\n").Append(F(pt.X)).Append("\n20\n").Append(F(pt.Y)).Append('\n');
-            }
-        }
-
+            w.Polyline(p.Points, p.Closed, p.Width, p.CadLayer, p.Dashed);
         foreach (DimensionGeometry d in dto.Dimensions)
         {
-            foreach ((PointF a, PointF b) in d.Lines)
-            {
-                AppendLineEntity(sb, a, b);
-            }
-            foreach (List<PointF> arc in d.Arcs)
-            {
-                AppendPolylineEntity(sb, arc);
-            }
-            foreach (List<PointF> poly in d.Arrows)
-            {
-                AppendSolidEntity(sb, poly);
-            }
-            foreach ((PointF pos, float rot, string text) in d.Texts)
-            {
-                AppendTextEntity(sb, pos, d.TextSize, text, rot * 180f / MathF.PI);
-            }
+            foreach (var (a, b) in d.Lines) w.Line(a, b);
+            foreach (var arc in d.Arcs) w.Polyline(arc);
+            foreach (var arrow in d.Arrows) w.Solid(arrow);
+            foreach (var (pos, rotation, text) in d.Texts) w.Text(pos, d.TextSize, text, rotation * 180f / MathF.PI);
         }
-
-        foreach (TextItem t in dto.Texts)
-        {
-            AppendTextEntity(sb, t.Position, t.Size, t.Value, t.Rotation * 180f / MathF.PI);
-        }
-
+        foreach (TextItem t in dto.Texts) w.Text(t.Position, t.Size, t.Value, t.Rotation * 180f / MathF.PI);
         foreach (LeaderItem l in dto.Leaders)
         {
-            List<PointF> pts = l.EffectivePoints;
-            AppendPolylineEntity(sb, pts);
-            AppendSolidEntity(sb, DimensionGeometry.FilledArrow(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)));
-            AppendTextEntity(sb, pts[^1], l.TextSize, l.Text, 0f);
+            var pts = l.EffectivePoints;
+            if (pts.Count < 2) continue;
+            w.Polyline(pts);
+            w.Solid(DimensionGeometry.FilledArrow(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)));
+            w.Text(pts[^1], l.TextSize, l.Text, 0);
         }
-
         foreach (HatchItem h in dto.Hatches)
-        {
-            foreach (HatchSegment s in h.Segments(1f))
-            {
-                AppendLineEntity(sb, s.A, s.B);
-            }
-        }
-
+            foreach (HatchSegment s in h.Segments(1f)) w.Line(s.A, s.B);
         foreach (FrameItem f in dto.Frames)
         {
-            AppendRectEntity(sb, f.Bounds, 0.5f);
+            w.Rectangle(f.Bounds, 0.5f);
             var tb = FrameGeometry.TitleBlock(f.Bounds);
-            AppendRectEntity(sb, tb, 0.3f);
-            AppendTextEntity(sb,
-                new PointF(tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f),
-                FrameGeometry.TitleTextSize(tb), f.Title, 0f);
+            w.Rectangle(tb, 0.3f);
+            w.Text(new PointF(tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f), FrameGeometry.TitleTextSize(tb), f.Title, 0);
         }
-
         foreach (DetailViewItem dv in dto.DetailViews)
         {
-            AppendPolylineEntity(sb, dv.DestinationCircle());
-            foreach (RenderPolyline rp in dv.Content)
+            w.Polyline(dv.DestinationCircle(), true);
+            foreach (var rp in dv.Content) w.Polyline(rp.Points, rp.Closed);
+        }
+        return w.Finish();
+    }
+
+    private sealed class Writer
+    {
+        private readonly StringBuilder _body = new();
+        private int _handle = 0x20;
+        private string _modelSpace = "";
+        private string _paperSpace = "";
+
+        private string Handle() => (_handle++).ToString("X", CultureInfo.InvariantCulture);
+        private void G(int code, string value) => _body.Append(code).Append('\n').Append(value).Append('\n');
+        private void G(int code, int value) => G(code, value.ToString(CultureInfo.InvariantCulture));
+        private void G(int code, float value)
+        {
+            if (!float.IsFinite(value)) throw new InvalidDataException("DXF contains a non-finite coordinate.");
+            G(code, value.ToString("R", CultureInfo.InvariantCulture));
+        }
+        private static string Layer(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return "0";
+            const string invalid = "<>/\\\":;?*|=,";
+            string clean = new(value.Select(c => char.IsControl(c) || invalid.Contains(c) ? '_' : c).ToArray());
+            return clean.Length > 255 ? clean[..255] : clean;
+        }
+        private void Section(string name) { G(0, "SECTION"); G(2, name); }
+        private void EndSection() => G(0, "ENDSEC");
+        private string Table(string name, int count)
+        {
+            string handle = Handle();
+            G(0, "TABLE"); G(2, name); G(5, handle); G(330, "0"); G(100, "AcDbSymbolTable"); G(70, count);
+            return handle;
+        }
+        private void Record(string name, string owner, string subclass, string handle)
+        {
+            G(0, name); G(5, handle); G(330, owner); G(100, "AcDbSymbolTableRecord"); G(100, subclass);
+        }
+        private void EndTable() => G(0, "ENDTAB");
+        private void LineType(string owner, string name, float[] pattern)
+        {
+            Record("LTYPE", owner, "AcDbLinetypeTableRecord", Handle());
+            G(2, name); G(70, 0); G(3, name); G(72, 65); G(73, pattern.Length); G(40, pattern.Sum(x => Math.Abs(x)));
+            foreach (float item in pattern) { G(49, item); G(74, 0); }
+        }
+        private void Block(string name, string owner)
+        {
+            Entity("BLOCK", "AcDbBlockBegin", "0", false, owner);
+            G(2, name); G(70, 0); G(10, 0f); G(20, 0f); G(30, 0f); G(3, name); G(1, "");
+            Entity("ENDBLK", "AcDbBlockEnd", "0", false, owner);
+        }
+        public void Begin(IEnumerable<string> layers)
+        {
+            _modelSpace = Handle();
+            _paperSpace = Handle();
+            Section("TABLES");
+            string lt = Table("LTYPE", 4);
+            LineType(lt, "BYBLOCK", Array.Empty<float>());
+            LineType(lt, "BYLAYER", Array.Empty<float>());
+            LineType(lt, "CONTINUOUS", Array.Empty<float>());
+            // Add the dashed type as an ordinary, model-space linetype.
+            LineType(lt, "DASHED", new[] { 12f, -6f });
+            EndTable();
+            var names = layers.Select(Layer).Append("0").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            string lay = Table("LAYER", names.Length);
+            foreach (string name in names)
             {
-                AppendPolylineEntity(sb, rp.Points);
+                Record("LAYER", lay, "AcDbLayerTableRecord", Handle());
+                G(2, name); G(70, 0); G(62, 7); G(6, "CONTINUOUS");
             }
+            EndTable();
+            string style = Table("STYLE", 1);
+            Record("STYLE", style, "AcDbTextStyleTableRecord", Handle());
+            G(2, "STANDARD"); G(70, 0); G(40, 0f); G(41, 1f); G(50, 0f); G(71, 0); G(42, 2.5f); G(3, "txt"); G(4, "");
+            EndTable();
+            string blocks = Table("BLOCK_RECORD", 2);
+            Record("BLOCK_RECORD", blocks, "AcDbBlockTableRecord", _modelSpace);
+            G(2, "*Model_Space"); G(70, 0); G(280, 1); G(281, 0);
+            Record("BLOCK_RECORD", blocks, "AcDbBlockTableRecord", _paperSpace);
+            G(2, "*Paper_Space"); G(70, 0); G(280, 1); G(281, 0);
+            EndTable();
+            EndSection();
+            Section("BLOCKS");
+            Block("*Model_Space", _modelSpace);
+            Block("*Paper_Space", _paperSpace);
+            EndSection();
+            Section("ENTITIES");
         }
-
-        sb.Append("0\nENDSEC\n0\nEOF\n");
-        return sb.ToString();
-    }
-
-    private static void AppendRectEntity(StringBuilder sb, RectangleF rect, float width)
-    {
-        sb.Append("0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n43\n").Append(F(width)).Append('\n');
-        sb.Append("10\n").Append(F(rect.Left)).Append("\n20\n").Append(F(rect.Top)).Append('\n');
-        sb.Append("10\n").Append(F(rect.Right)).Append("\n20\n").Append(F(rect.Top)).Append('\n');
-        sb.Append("10\n").Append(F(rect.Right)).Append("\n20\n").Append(F(rect.Bottom)).Append('\n');
-        sb.Append("10\n").Append(F(rect.Left)).Append("\n20\n").Append(F(rect.Bottom)).Append('\n');
-    }
-
-    private static void AppendPolylineEntity(StringBuilder sb, IReadOnlyList<PointF> pts)
-    {
-        if (pts.Count < 2)
+        private void Entity(string type, string subclass, string layer = "0", bool dashed = false, string? owner = null)
         {
-            return;
+            G(0, type); G(5, Handle()); G(330, owner ?? _modelSpace); G(100, "AcDbEntity"); G(8, Layer(layer));
+            if (dashed) G(6, "DASHED");
+            G(100, subclass);
         }
-        sb.Append("0\nLWPOLYLINE\n8\n0\n90\n").Append(pts.Count).Append("\n70\n0\n");
-        foreach (PointF p in pts)
+        private void Point(int code, PointF point, bool z = true)
         {
-            sb.Append("10\n").Append(F(p.X)).Append("\n20\n").Append(F(p.Y)).Append('\n');
+            G(code, point.X); G(code + 10, point.Y);
+            if (z) G(code + 20, 0f);
         }
-    }
-
-    private static void AppendLineEntity(StringBuilder sb, PointF a, PointF b)
-    {
-        sb.Append("0\nLINE\n8\n0\n");
-        sb.Append("10\n").Append(F(a.X)).Append("\n20\n").Append(F(a.Y)).Append('\n');
-        sb.Append("11\n").Append(F(b.X)).Append("\n21\n").Append(F(b.Y)).Append('\n');
-    }
-
-    private static void AppendSolidEntity(StringBuilder sb, IReadOnlyList<PointF> pts)
-    {
-        // DXF SOLID：三角形用 3 个顶点，第 4 个顶点重复第 3 个。
-        var a = pts[0];
-        var b = pts[1];
-        var c = pts[2];
-        sb.Append("0\nSOLID\n8\n0\n");
-        sb.Append("10\n").Append(F(a.X)).Append("\n20\n").Append(F(a.Y)).Append('\n');
-        sb.Append("11\n").Append(F(b.X)).Append("\n21\n").Append(F(b.Y)).Append('\n');
-        sb.Append("12\n").Append(F(c.X)).Append("\n22\n").Append(F(c.Y)).Append('\n');
-        sb.Append("13\n").Append(F(c.X)).Append("\n23\n").Append(F(c.Y)).Append('\n');
-    }
-
-    private static void AppendTextEntity(StringBuilder sb, PointF pos, float height, string text, float rotationDeg)
-    {
-        sb.Append("0\nTEXT\n8\n0\n");
-        sb.Append("10\n").Append(F(pos.X)).Append("\n20\n").Append(F(pos.Y)).Append('\n');
-        sb.Append("40\n").Append(F(height)).Append('\n');
-        sb.Append("1\n").Append(text).Append('\n');
-        sb.Append("50\n").Append(F(rotationDeg)).Append('\n');
-        sb.Append("72\n1\n73\n2\n");   // 水平居中 + 垂直居中
-        sb.Append("11\n").Append(F(pos.X)).Append("\n21\n").Append(F(pos.Y)).Append('\n');
+        public void Polyline(IReadOnlyList<PointF> pts, bool closed = false, float width = 0f, string layer = "0", bool dashed = false)
+        {
+            if (pts.Count < 2) return;
+            int count = pts.Count;
+            if (closed && count > 2 && pts[0] == pts[^1]) count--;
+            if (count < 2) return;
+            Entity("LWPOLYLINE", "AcDbPolyline", layer, dashed);
+            G(90, count); G(70, closed && count > 2 ? 1 : 0); G(43, width);
+            for (int i = 0; i < count; i++) Point(10, pts[i], false);
+        }
+        public void Line(PointF a, PointF b)
+        {
+            Entity("LINE", "AcDbLine"); Point(10, a); Point(11, b);
+        }
+        public void Solid(IReadOnlyList<PointF> pts)
+        {
+            if (pts.Count < 3) return;
+            Entity("SOLID", "AcDbTrace");
+            Point(10, pts[0]); Point(11, pts[1]); Point(12, pts[2]); Point(13, pts[2]);
+        }
+        public void Text(PointF pos, float height, string text, float rotation)
+        {
+            Entity("TEXT", "AcDbText"); Point(10, pos); G(40, height);
+            G(1, text.Replace('\r', ' ').Replace('\n', ' '));
+            G(50, rotation); G(7, "STANDARD"); G(72, 1); Point(11, pos);
+            G(100, "AcDbText"); G(73, 2);
+        }
+        public void Rectangle(RectangleF b, float width) => Polyline(new[]
+        {
+            new PointF(b.Left, b.Top), new PointF(b.Right, b.Top),
+            new PointF(b.Right, b.Bottom), new PointF(b.Left, b.Bottom)
+        }, true, width);
+        public string Finish()
+        {
+            EndSection(); G(0, "EOF");
+            var header = new StringBuilder("0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1024\n9\n$INSUNITS\n70\n4\n9\n$MEASUREMENT\n70\n1\n9\n$HANDSEED\n5\n");
+            header.Append(_handle.ToString("X", CultureInfo.InvariantCulture)).Append("\n0\nENDSEC\n");
+            return header.Append(_body).ToString();
+        }
     }
 }
