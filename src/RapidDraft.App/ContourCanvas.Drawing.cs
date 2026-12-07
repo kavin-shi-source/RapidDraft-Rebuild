@@ -116,7 +116,7 @@ public partial class ContourCanvas
             var transformed = targets.Select(p => TransformForTool(p, first, point)).ToList();
             if (transformed.Count == 0 || transformed.Any(p => p == null)) return;
             PushUndo();
-            foreach (var path in transformed) DrawingPathEditor.Replace(_scene, path!);
+            foreach (var transformedPath in transformed) DrawingPathEditor.Replace(_scene, transformedPath!);
             _drawingPoints.Clear(); _snap = null; RefreshGeometry();
             DrawingStatus?.Invoke("已变换选中轮廓，请复核关联标注。");
             return;
