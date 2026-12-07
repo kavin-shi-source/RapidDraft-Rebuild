@@ -41,7 +41,7 @@ public class ContourCanvas : Grid
 {
     private const float DefaultTextSize = 140f;
 
-    private static readonly SKColor BackgroundColor = new SKColor(27, 27, 30);
+    private static readonly SKColor BackgroundColor = new SKColor(255, 255, 255);
     private static readonly SKColor SelectionColor = new SKColor(98, 149, 255);
     private static readonly SKColor SelectionFill = new SKColor(98, 149, 255, 40);
 
@@ -134,7 +134,7 @@ public class ContourCanvas : Grid
 
     public ContourCanvas()
     {
-        Background = new SolidColorBrush(Color.FromRgb(27, 27, 30));
+        Background = new SolidColorBrush(Color.FromRgb(255, 255, 255));
         Focusable = true;
         _dashEffect = SKPathEffect.CreateDash(new float[] { 4f, 3f }, 0f);
 
@@ -393,7 +393,7 @@ public class ContourCanvas : Grid
         float spacing = NiceSpacing(50f / _zoom);
         using var paint = new SKPaint
         {
-            Color = ParseColor(_appearance.Grid, new SKColor(42, 42, 42)),
+            Color = ParseColor(_appearance.Grid, new SKColor(217, 217, 217)),
             StrokeWidth = 1f / _zoom,
             IsAntialias = false
         };
@@ -440,7 +440,7 @@ public class ContourCanvas : Grid
         using var solid = new SKPaint
         {
             Style = SKPaintStyle.Stroke,
-            Color = ParseColor(_appearance.Outline, SKColors.White),
+            Color = ParseColor(_appearance.Outline, SKColors.Black),
             StrokeWidth = 1f / _zoom,
             IsAntialias = true,
             StrokeJoin = SKStrokeJoin.Round
@@ -748,7 +748,7 @@ public class ContourCanvas : Grid
     private void DrawDetailViews(SKCanvas canvas)
     {
         SKColor circleColor = ParseColor(_appearance.Frame, new SKColor(143, 164, 188));
-        SKColor contentColor = ParseColor(_appearance.Outline, SKColors.White);
+        SKColor contentColor = ParseColor(_appearance.Outline, SKColors.Black);
         foreach (DetailViewItem dv in _scene.DetailViews)
         {
             using var circlePaint = new SKPaint
