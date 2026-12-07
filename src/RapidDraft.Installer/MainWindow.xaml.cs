@@ -72,12 +72,30 @@ public partial class MainWindow : Window
         {
             int total = 0;
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var manifest = new InstallManifest { Product = "RapidDraft", Version = "3.3.7", InstalledAt = DateTimeOffset.Now };
             foreach (DetectedMaxInstallation inst in selected)
             {
                 var files = InstallerCore.Install(inst.InstallDirectory, localAppData, inst.Year, payloadDir);
                 total += files.Count;
+                manifest.Installations.Add(new InstalledVersionRecord
+                {
+                    Year = inst.Year,
+                    MaxRoot = inst.InstallDirectory,
+                    ScriptFolderName = "RapidDraft",
+                    Files = files.ToList()
+                });
             }
-            StatusText.Text = $"安装完成：已安装 {selected.Count} 个版本，共 {total} 个文件。";
+
+            ManifestStore.Save(manifest);
+            string uninstallPs1 = Path.Combine(payloadDir, "Scripts", "RapidDraft", "Uninstall.ps1");
+            if (File.Exists(uninstallPs1))
+            {
+                Directory.CreateDirectory(ManifestStore.ProductDataDirectory);
+                File.Copy(uninstallPs1, Path.Combine(ManifestStore.ProductDataDirectory, "RapidDraft.Uninstall.ps1"), overwrite: true);
+            }
+            try { InstallerUninstaller.Register(manifest); } catch { }
+
+            StatusText.Text = $"安装完成：已安装 {selected.Count} 个版本，共 {total} 个文件，并已注册卸载。";
         }
         catch (Exception ex)
         {
