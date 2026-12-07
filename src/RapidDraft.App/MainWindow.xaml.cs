@@ -223,6 +223,17 @@ public partial class MainWindow : Window
         }
     }
 
+    private void AutoDimButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document == null)
+        {
+            StatusText.Text = "没有内容，无法自动标注。";
+            return;
+        }
+        Canvas.AutoDimensionContent();
+        StatusText.Text = "已生成自动标注链。";
+    }
+
     private async void AppendButton_Click(object sender, RoutedEventArgs e)
     {
         if (_bridge == null)

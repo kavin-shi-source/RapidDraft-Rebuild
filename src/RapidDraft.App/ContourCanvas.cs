@@ -523,6 +523,23 @@ public class ContourCanvas : Grid
         }
     }
 
+    /// <summary>对当前内容所有轮廓生成自动标注链（顶部水平 + 右侧垂直）。</summary>
+    public void AutoDimensionContent()
+    {
+        if (_model == null || _model.Polylines.Count == 0)
+        {
+            return;
+        }
+        var boxes = _model.Polylines.Select(rp => PolyBounds(rp.Points)).ToList();
+        var dims = AutoDimension.Generate(boxes, new AutoDimensionOptions());
+        PushUndo();
+        foreach (DimensionItem d in dims)
+        {
+            _scene.Dimensions.Add(d);
+        }
+        _sk.InvalidateVisual();
+    }
+
     /// <summary>在内容包围盒外加边距添加一个图框。</summary>
     public void AddFrameAroundContent(string title, float margin = 500f)
     {
