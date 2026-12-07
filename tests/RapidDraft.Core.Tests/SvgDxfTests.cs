@@ -1,4 +1,6 @@
+using System.Drawing;
 using System.Text.Json;
+using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
 using RapidDraft.Core.Rendering;
@@ -50,5 +52,23 @@ public class SvgDxfTests
         {
             if (File.Exists(tmp)) File.Delete(tmp);
         }
+    }
+
+    [Fact]
+    public void Dimensions_AreExportedToSvgAndDxf()
+    {
+        var dto = LoadDto();
+        var dim = new DimensionItem { First = new PointF(0, 0), Second = new PointF(3000, 0), LinePosition = new PointF(0, 500) };
+        var withDim = ExportSceneDto.From(RenderModel.From(JsonSerializer.Deserialize<ContourDocument>(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "sample-scene.json")))!), new[] { dim });
+
+        string svg = SvgRenderer.Render(withDim);
+        Assert.Contains("<text", svg);
+        Assert.Contains("3000 mm", svg);
+
+        string dxf = DxfRenderer.Render(withDim);
+        Assert.Contains("TEXT", dxf);
+        Assert.Contains("SOLID", dxf);
+        Assert.Contains("3000 mm", dxf);
     }
 }

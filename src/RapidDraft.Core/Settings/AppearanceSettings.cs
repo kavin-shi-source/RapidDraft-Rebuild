@@ -10,4 +10,6 @@ public sealed class AppearanceSettings
     public string HiddenLine { get; set; } = "#8A8A8A";
 
     public string Grid { get; set; } = "#2A2A2A";
+
+    public string Dimension { get; set; } = "#3D8BFF";
 }

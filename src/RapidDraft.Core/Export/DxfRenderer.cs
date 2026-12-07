@@ -1,9 +1,11 @@
+using System.Drawing;
 using System.Globalization;
 using System.Text;
+using RapidDraft.Core.Dimension;
 
 namespace RapidDraft.Core.Export;
 
-/// <summary>本地 DXF 渲染器（R2010 / AC1024）：LWPOLYLINE 实体，单图层 "0"，恒宽线宽，Y 轴向上（CAD 原生方向）。</summary>
+/// <summary>本地 DXF 渲染器（R2010 / AC1024）：LWPOLYLINE + LINE + SOLID + TEXT 实体，单图层 "0"，Y 轴向上（CAD 原生方向）。</summary>
 public static class DxfRenderer
 {
     private static string F(float v) => v.ToString("0.####", CultureInfo.InvariantCulture);
@@ -23,13 +25,54 @@ public static class DxfRenderer
             sb.Append("90\n").Append(p.Points.Count).Append('\n');
             sb.Append("70\n").Append(p.Closed ? 1 : 0).Append('\n');
             sb.Append("43\n").Append(F(p.Width)).Append('\n');
-            foreach (System.Drawing.PointF pt in p.Points)
+            foreach (PointF pt in p.Points)
             {
                 sb.Append("10\n").Append(F(pt.X)).Append("\n20\n").Append(F(pt.Y)).Append('\n');
             }
         }
 
+        foreach (DimensionGeometry d in dto.Dimensions)
+        {
+            AppendLineEntity(sb, d.Ext1Start, d.Ext1End);
+            AppendLineEntity(sb, d.Ext2Start, d.Ext2End);
+            AppendLineEntity(sb, d.Start, d.End);
+            AppendSolidEntity(sb, DimensionGeometry.FilledArrow(d.Start, d.Dir, d.ArrowSize));
+            AppendSolidEntity(sb, DimensionGeometry.FilledArrow(d.End, new PointF(-d.Dir.X, -d.Dir.Y), d.ArrowSize));
+            AppendTextEntity(sb, d.TextPosition, d.TextSize, d.Text, d.TextRotation * 180f / MathF.PI);
+        }
+
         sb.Append("0\nENDSEC\n0\nEOF\n");
         return sb.ToString();
+    }
+
+    private static void AppendLineEntity(StringBuilder sb, PointF a, PointF b)
+    {
+        sb.Append("0\nLINE\n8\n0\n");
+        sb.Append("10\n").Append(F(a.X)).Append("\n20\n").Append(F(a.Y)).Append('\n');
+        sb.Append("11\n").Append(F(b.X)).Append("\n21\n").Append(F(b.Y)).Append('\n');
+    }
+
+    private static void AppendSolidEntity(StringBuilder sb, IReadOnlyList<PointF> pts)
+    {
+        // DXF SOLID：三角形用 3 个顶点，第 4 个顶点重复第 3 个。
+        var a = pts[0];
+        var b = pts[1];
+        var c = pts[2];
+        sb.Append("0\nSOLID\n8\n0\n");
+        sb.Append("10\n").Append(F(a.X)).Append("\n20\n").Append(F(a.Y)).Append('\n');
+        sb.Append("11\n").Append(F(b.X)).Append("\n21\n").Append(F(b.Y)).Append('\n');
+        sb.Append("12\n").Append(F(c.X)).Append("\n22\n").Append(F(c.Y)).Append('\n');
+        sb.Append("13\n").Append(F(c.X)).Append("\n23\n").Append(F(c.Y)).Append('\n');
+    }
+
+    private static void AppendTextEntity(StringBuilder sb, PointF pos, float height, string text, float rotationDeg)
+    {
+        sb.Append("0\nTEXT\n8\n0\n");
+        sb.Append("10\n").Append(F(pos.X)).Append("\n20\n").Append(F(pos.Y)).Append('\n');
+        sb.Append("40\n").Append(F(height)).Append('\n');
+        sb.Append("1\n").Append(text).Append('\n');
+        sb.Append("50\n").Append(F(rotationDeg)).Append('\n');
+        sb.Append("72\n1\n73\n2\n");   // 水平居中 + 垂直居中
+        sb.Append("11\n").Append(F(pos.X)).Append("\n21\n").Append(F(pos.Y)).Append('\n');
     }
 }

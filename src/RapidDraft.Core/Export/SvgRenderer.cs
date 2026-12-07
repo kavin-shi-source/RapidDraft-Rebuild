@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using RapidDraft.Core.Dimension;
 
 namespace RapidDraft.Core.Export;
 
@@ -7,6 +8,9 @@ namespace RapidDraft.Core.Export;
 public static class SvgRenderer
 {
     private static string F(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static float Sx(System.Drawing.PointF p, float minX) => p.X - minX;
+    private static float Sy(System.Drawing.PointF p, float maxY) => maxY - p.Y;
 
     public static string Render(ExportSceneDto dto)
     {
@@ -26,15 +30,14 @@ public static class SvgRenderer
             var d = new StringBuilder();
             for (int i = 0; i < p.Points.Count; i++)
             {
-                float x = p.Points[i].X - minX;
-                float y = maxY - p.Points[i].Y;
-                d.Append(i == 0 ? "M " : "L ").Append(F(x)).Append(' ').Append(F(y)).Append(' ');
+                d.Append(i == 0 ? "M " : "L ")
+                 .Append(F(Sx(p.Points[i], minX))).Append(' ')
+                 .Append(F(Sy(p.Points[i], maxY))).Append(' ');
             }
             if (p.Closed && p.Points.Count > 2)
             {
                 d.Append('Z');
             }
-
             sb.Append("    <path d=\"").Append(d).Append("\" stroke-width=\"").Append(F(p.Width)).Append('"');
             if (p.Dashed)
             {
@@ -43,7 +46,50 @@ public static class SvgRenderer
             sb.Append("/>\n");
         }
 
-        sb.Append("  </g>\n</svg>\n");
+        sb.Append("  </g>\n");
+
+        // 标注：延伸线、尺寸线、箭头、文字
+        foreach (DimensionGeometry d in dto.Dimensions)
+        {
+            sb.Append("  <g fill=\"#000000\" stroke=\"#000000\">\n");
+            sb.Append(Line(d.Ext1Start, d.Ext1End, minX, maxY));
+            sb.Append(Line(d.Ext2Start, d.Ext2End, minX, maxY));
+            sb.Append(Line(d.Start, d.End, minX, maxY));
+            sb.Append(Polygon(DimensionGeometry.FilledArrow(d.Start, d.Dir, d.ArrowSize), minX, maxY));
+            sb.Append(Polygon(DimensionGeometry.FilledArrow(d.End, Neg(d.Dir), d.ArrowSize), minX, maxY));
+            sb.Append(Text(d.TextPosition, d.TextRotation, d.Text, d.ArrowSize, minX, maxY));
+            sb.Append("  </g>\n");
+        }
+
+        sb.Append("</svg>\n");
         return sb.ToString();
     }
+
+    private static System.Drawing.PointF Neg(System.Drawing.PointF p) => new(-p.X, -p.Y);
+
+    private static string Line(System.Drawing.PointF a, System.Drawing.PointF b, float minX, float maxY)
+        => $"    <line x1=\"{F(Sx(a, minX))}\" y1=\"{F(Sy(a, maxY))}\" x2=\"{F(Sx(b, minX))}\" y2=\"{F(Sy(b, maxY))}\" stroke-width=\"0.05\"/>\n";
+
+    private static string Polygon(IReadOnlyList<System.Drawing.PointF> pts, float minX, float maxY)
+    {
+        var sb = new StringBuilder("    <polygon points=\"");
+        for (int i = 0; i < pts.Count; i++)
+        {
+            if (i > 0) sb.Append(' ');
+            sb.Append(F(Sx(pts[i], minX))).Append(',').Append(F(Sy(pts[i], maxY)));
+        }
+        sb.Append("\" fill=\"#000000\" stroke=\"none\"/>\n");
+        return sb.ToString();
+    }
+
+    private static string Text(System.Drawing.PointF pos, float rotation, string value, float size, float minX, float maxY)
+    {
+        float x = Sx(pos, minX);
+        float y = Sy(pos, maxY);
+        float deg = -rotation * 180f / MathF.PI;
+        return $"    <text x=\"{F(x)}\" y=\"{F(y)}\" font-size=\"{F(size)}\" " +
+               $"text-anchor=\"middle\" dominant-baseline=\"central\" transform=\"rotate({F(deg)} {F(x)} {F(y)})\">{Escape(value)}</text>\n";
+    }
+
+    private static string Escape(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 }

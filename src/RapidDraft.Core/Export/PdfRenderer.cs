@@ -1,4 +1,5 @@
 using SkiaSharp;
+using RapidDraft.Core.Dimension;
 
 namespace RapidDraft.Core.Export;
 
@@ -28,12 +29,64 @@ public static class PdfRenderer
             {
                 DrawPolyline(canvas, p);
             }
+
+            foreach (DimensionGeometry d in dto.Dimensions)
+            {
+                DrawDimension(canvas, d);
+            }
         }
         finally
         {
             document.EndPage();
         }
         document.Close();
+    }
+
+    private static void DrawDimension(SKCanvas canvas, DimensionGeometry d)
+    {
+        using var thin = new SKPaint
+        {
+            Style = SKPaintStyle.Stroke,
+            Color = SKColors.Black,
+            StrokeWidth = 0.05f,
+            IsAntialias = true
+        };
+        canvas.DrawLine(d.Ext1Start.X, d.Ext1Start.Y, d.Ext1End.X, d.Ext1End.Y, thin);
+        canvas.DrawLine(d.Ext2Start.X, d.Ext2Start.Y, d.Ext2End.X, d.Ext2End.Y, thin);
+        canvas.DrawLine(d.Start.X, d.Start.Y, d.End.X, d.End.Y, thin);
+
+        using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = SKColors.Black, IsAntialias = true };
+        canvas.DrawPath(ArrowPath(d.Start, d.Dir, d.ArrowSize), fill);
+        canvas.DrawPath(ArrowPath(d.End, new System.Drawing.PointF(-d.Dir.X, -d.Dir.Y), d.ArrowSize), fill);
+
+        using var font = new SKFont { Size = d.TextSize };
+        using var text = new SKPaint { Color = SKColors.Black, IsAntialias = true };
+        float deg = -d.TextRotation * 180f / MathF.PI;
+        canvas.Save();
+        canvas.Translate(d.TextPosition.X, d.TextPosition.Y);
+        canvas.RotateDegrees(deg);
+        canvas.DrawText(d.Text, 0f, d.TextSize * 0.35f, SKTextAlign.Center, font, text);
+        canvas.Restore();
+    }
+
+    private static SKPath ArrowPath(System.Drawing.PointF tip, System.Drawing.PointF dir, float size)
+    {
+        var poly = DimensionGeometry.FilledArrow(tip, dir, size);
+        var path = new SKPath();
+        for (int i = 0; i < poly.Count; i++)
+        {
+            var p = poly[i];
+            if (i == 0)
+            {
+                path.MoveTo(p.X, p.Y);
+            }
+            else
+            {
+                path.LineTo(p.X, p.Y);
+            }
+        }
+        path.Close();
+        return path;
     }
 
     private static void DrawPolyline(SKCanvas canvas, ExportPolylineDto p)

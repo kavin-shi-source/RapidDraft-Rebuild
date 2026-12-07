@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
 using RapidDraft.Core.Rendering;
@@ -14,11 +15,14 @@ public partial class MainWindow : Window
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions();
 
     private ContourDocument? _document;
+    private DimensionStyle _dimensionStyle = new();
 
     public MainWindow()
     {
         InitializeComponent();
         Canvas.SetAppearance(AppConfiguration.ReadJson<AppearanceSettings>("appearance.json"));
+        _dimensionStyle = AppConfiguration.ReadJson<DimensionStyle>("dimension-style.json");
+        Canvas.SetDimensionStyle(_dimensionStyle);
     }
 
     /// <summary>载入场景 JSON；失败弹窗提示并开空画布，不崩溃。</summary>
@@ -47,6 +51,34 @@ public partial class MainWindow : Window
 
     private void GridToggle_Click(object sender, RoutedEventArgs e) => Canvas.SetGridVisible(GridToggle.IsChecked == true);
 
+    private void SelectTool_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectTool.IsChecked == true)
+        {
+            DimensionTool.IsChecked = false;
+            Canvas.SetTool(CanvasTool.Select);
+        }
+        else
+        {
+            SelectTool.IsChecked = true; // 选择工具不可取消
+        }
+    }
+
+    private void DimensionTool_Click(object sender, RoutedEventArgs e)
+    {
+        if (DimensionTool.IsChecked == true)
+        {
+            SelectTool.IsChecked = false;
+            Canvas.SetTool(CanvasTool.Dimension);
+            StatusText.Text = "标注：点两个测量点，再点一次放置尺寸线。";
+        }
+        else
+        {
+            SelectTool.IsChecked = true;
+            Canvas.SetTool(CanvasTool.Select);
+        }
+    }
+
     private void ExportButton_Click(object sender, RoutedEventArgs e)
     {
         if (_document == null)
@@ -68,7 +100,8 @@ public partial class MainWindow : Window
 
         try
         {
-            var dto = ExportSceneDto.From(RenderModel.From(_document));
+            var model = RenderModel.From(_document);
+            var dto = ExportSceneDto.From(model, Canvas.Dimensions, _dimensionStyle);
             string format = Path.GetExtension(dialog.FileName).TrimStart('.').ToLowerInvariant();
             ExportService.Export(dto, format, dialog.FileName);
             StatusText.Text = $"已导出：{dialog.FileName}";

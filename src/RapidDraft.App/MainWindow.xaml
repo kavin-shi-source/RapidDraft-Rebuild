@@ -13,6 +13,9 @@
 
         <ToolBarTray Grid.Row="0">
             <ToolBar>
+                <ToggleButton x:Name="SelectTool" Content="选择" Padding="8,2" IsChecked="True" Click="SelectTool_Click"/>
+                <ToggleButton x:Name="DimensionTool" Content="标注" Padding="8,2" Click="DimensionTool_Click"/>
+                <Separator/>
                 <Button x:Name="FitButton" Content="适配视图" Padding="8,2" Click="FitButton_Click"/>
                 <ToggleButton x:Name="GridToggle" Content="网格" Padding="8,2" Click="GridToggle_Click"/>
                 <Separator/>

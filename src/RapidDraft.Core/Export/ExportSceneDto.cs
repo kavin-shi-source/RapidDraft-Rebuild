@@ -1,4 +1,5 @@
 using System.Drawing;
+using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Export;
@@ -16,9 +17,14 @@ public sealed class ExportSceneDto
 
     public List<ExportPolylineDto> Polylines { get; } = new List<ExportPolylineDto>();
 
+    public List<DimensionGeometry> Dimensions { get; } = new List<DimensionGeometry>();
+
     public RectangleF Bounds { get; set; }
 
-    public static ExportSceneDto From(RenderModel model)
+    public static ExportSceneDto From(
+        RenderModel model,
+        IReadOnlyList<DimensionItem>? dimensions = null,
+        DimensionStyle? dimensionStyle = null)
     {
         var dto = new ExportSceneDto { Bounds = model.Bounds };
         foreach (RenderPolyline rp in model.Polylines)
@@ -32,6 +38,12 @@ public sealed class ExportSceneDto
                 Dashed = rp.HiddenLine,
                 Fade = FullFade
             });
+        }
+
+        var style = dimensionStyle ?? new DimensionStyle();
+        foreach (DimensionItem d in dimensions ?? Array.Empty<DimensionItem>())
+        {
+            dto.Dimensions.Add(DimensionGeometry.Compute(d, style));
         }
         return dto;
     }

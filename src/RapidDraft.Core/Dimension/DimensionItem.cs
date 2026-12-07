@@ -1,0 +1,26 @@
+using System.Drawing;
+
+namespace RapidDraft.Core.Dimension;
+
+/// <summary>一条线性（对齐）标注的用户数据。M2 先支持 Aligned。</summary>
+public sealed class DimensionItem
+{
+    public string Id { get; set; } = "";
+
+    /// <summary>标注类型：Aligned（本阶段）。</summary>
+    public string Kind { get; set; } = "Aligned";
+
+    /// <summary>第一个测量点。</summary>
+    public PointF First { get; set; }
+
+    /// <summary>第二个测量点。</summary>
+    public PointF Second { get; set; }
+
+    /// <summary>尺寸线上的一点（决定偏移方向与距离）。</summary>
+    public PointF LinePosition { get; set; }
+
+    /// <summary>可选文字覆盖；null 时显示实测值。</summary>
+    public string? UserText { get; set; }
+
+    public float TextSize { get; set; } = 140f;
+}
