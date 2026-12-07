@@ -4,6 +4,7 @@ using System.Text;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Hatch;
+using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Export;
 
@@ -82,6 +83,15 @@ public static class DxfRenderer
             AppendTextEntity(sb,
                 new PointF(tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f),
                 FrameGeometry.TitleTextSize(tb), f.Title, 0f);
+        }
+
+        foreach (DetailViewItem dv in dto.DetailViews)
+        {
+            AppendPolylineEntity(sb, dv.DestinationCircle());
+            foreach (RenderPolyline rp in dv.Content)
+            {
+                AppendPolylineEntity(sb, rp.Points);
+            }
         }
 
         sb.Append("0\nENDSEC\n0\nEOF\n");

@@ -173,6 +173,7 @@ public partial class MainWindow : Window
         AngleTool.IsChecked = tool == CanvasTool.Angle;
         ArcLengthTool.IsChecked = tool == CanvasTool.ArcLength;
         ContinuousTool.IsChecked = tool == CanvasTool.ContinuousDimension;
+        DetailViewTool.IsChecked = tool == CanvasTool.DetailView;
         TextTool.IsChecked = tool == CanvasTool.Text;
         LeaderTool.IsChecked = tool == CanvasTool.Leader;
         HatchTool.IsChecked = tool == CanvasTool.Hatch;
@@ -181,6 +182,7 @@ public partial class MainWindow : Window
         {
             CanvasTool.Dimension => "标注：点两个测量点，再点一次放置尺寸线。",
             CanvasTool.ContinuousDimension => "连续标注：依次点各点，相邻点自动生成尺寸。",
+            CanvasTool.DetailView => "局部详图：点圆心 → 点半径点 → 点放置位置（2 倍放大复制圆内内容）。",
             CanvasTool.Radius => "半径：点圆心，再点弧上一点。",
             CanvasTool.Diameter => "直径：点圆心，再点弧上一点。",
             CanvasTool.Angle => "角度：点顶点，再点两条射线的端点。",

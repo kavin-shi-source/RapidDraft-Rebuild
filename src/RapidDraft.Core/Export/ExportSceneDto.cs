@@ -29,6 +29,8 @@ public sealed class ExportSceneDto
 
     public List<FrameItem> Frames { get; } = new List<FrameItem>();
 
+    public List<DetailViewItem> DetailViews { get; } = new List<DetailViewItem>();
+
     public RectangleF Bounds { get; set; }
 
     public static ExportSceneDto From(
@@ -74,6 +76,10 @@ public sealed class ExportSceneDto
             foreach (FrameItem f in scene.Frames)
             {
                 dto.Frames.Add(f);
+            }
+            foreach (DetailViewItem dv in scene.DetailViews)
+            {
+                dto.DetailViews.Add(dv);
             }
         }
         return dto;

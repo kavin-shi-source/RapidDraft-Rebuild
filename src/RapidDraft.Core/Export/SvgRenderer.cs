@@ -3,6 +3,7 @@ using System.Text;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Hatch;
+using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Export;
 
@@ -111,6 +112,33 @@ public static class SvgRenderer
               .Append($"width=\"{F(tb.Width)}\" height=\"{F(tb.Height)}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.3\"/>\n");
             var center = new System.Drawing.PointF(tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f);
             sb.Append(Text(center, 0f, f.Title, FrameGeometry.TitleTextSize(tb), minX, maxY));
+        }
+
+        // 局部详图：圆 + 放大内容
+        foreach (DetailViewItem dv in dto.DetailViews)
+        {
+            sb.Append(Polyline(dv.DestinationCircle(), minX, maxY));
+            foreach (RenderPolyline rp in dv.Content)
+            {
+                var d = new StringBuilder();
+                for (int i = 0; i < rp.Points.Count; i++)
+                {
+                    d.Append(i == 0 ? "M " : "L ")
+                     .Append(F(Sx(rp.Points[i], minX))).Append(' ')
+                     .Append(F(Sy(rp.Points[i], maxY))).Append(' ');
+                }
+                if (rp.Closed && rp.Points.Count > 2)
+                {
+                    d.Append('Z');
+                }
+                float w = rp.HiddenLine ? 0.15f : 0.2f;
+                sb.Append("    <path d=\"").Append(d).Append("\" stroke-width=\"").Append(F(w)).Append('"');
+                if (rp.HiddenLine)
+                {
+                    sb.Append(" stroke-dasharray=\"0.4,0.3\"");
+                }
+                sb.Append("/>\n");
+            }
         }
 
         sb.Append("</svg>\n");

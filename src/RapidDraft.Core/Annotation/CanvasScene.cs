@@ -16,6 +16,8 @@ public sealed class CanvasScene
 
     public List<FrameItem> Frames { get; set; } = new List<FrameItem>();
 
+    public List<DetailViewItem> DetailViews { get; set; } = new List<DetailViewItem>();
+
     /// <summary>轮廓 objectId → 导出图层 Id。</summary>
     public Dictionary<string, string> LayerAssignments { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -27,6 +29,7 @@ public sealed class CanvasScene
         foreach (LeaderItem l in Leaders) c.Leaders.Add(l.Clone());
         foreach (HatchItem h in Hatches) c.Hatches.Add(h.Clone());
         foreach (FrameItem f in Frames) c.Frames.Add(f.Clone());
+        foreach (DetailViewItem dv in DetailViews) c.DetailViews.Add(dv.Clone());
         foreach (KeyValuePair<string, string> kv in LayerAssignments) c.LayerAssignments[kv.Key] = kv.Value;
         return c;
     }

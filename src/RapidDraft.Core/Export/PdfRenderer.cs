@@ -2,6 +2,7 @@ using SkiaSharp;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Hatch;
+using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Export;
 
@@ -94,6 +95,29 @@ public static class PdfRenderer
                 canvas.DrawRect(tb.Left, tb.Top, tb.Width, tb.Height, frameThin);
                 DrawText(canvas, tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f,
                     FrameGeometry.TitleTextSize(tb), f.Title, 0f);
+            }
+
+            using var detailCircle = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = SKColors.Black,
+                StrokeWidth = 0.15f,
+                IsAntialias = true
+            };
+            using var detailContent = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = SKColors.Black,
+                StrokeWidth = 0.2f,
+                IsAntialias = true
+            };
+            foreach (DetailViewItem dv in dto.DetailViews)
+            {
+                DrawPolyline(canvas, dv.DestinationCircle(), detailCircle);
+                foreach (RenderPolyline rp in dv.Content)
+                {
+                    DrawPolyline(canvas, rp.Points, detailContent);
+                }
             }
         }
         finally

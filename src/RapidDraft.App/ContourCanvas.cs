@@ -28,7 +28,8 @@ public enum CanvasTool
     ArcLength,
     Text,
     Leader,
-    Hatch
+    Hatch,
+    DetailView
 }
 
 /// <summary>
@@ -74,6 +75,8 @@ public class ContourCanvas : Grid
     private DrawingPoint _dimCursor;
     private readonly List<DrawingPoint> _leaderPoints = new();
     private DrawingPoint? _contLast;
+    private DrawingPoint? _detailCenter;
+    private float _detailRadius;
 
     private bool _panning;
     private System.Windows.Point _lastMouse;
@@ -169,6 +172,8 @@ public class ContourCanvas : Grid
         _dimPoints.Clear();
         _leaderPoints.Clear();
         _contLast = null;
+        _detailCenter = null;
+        _detailRadius = 0f;
         _sk.InvalidateVisual();
     }
 
@@ -198,6 +203,10 @@ public class ContourCanvas : Grid
         else if (_tool == CanvasTool.Hatch)
         {
             HandleHatchClick(model);
+        }
+        else if (_tool == CanvasTool.DetailView)
+        {
+            HandleDetailViewClick(model);
         }
     }
 
@@ -290,6 +299,7 @@ public class ContourCanvas : Grid
         DrawLeaderPreview(canvas);
         DrawHatches(canvas);
         DrawFrames(canvas);
+        DrawDetailViews(canvas);
         canvas.Restore();
 
         if (_boxSelecting && _tool == CanvasTool.Select)
@@ -678,6 +688,35 @@ public class ContourCanvas : Grid
         _sk.InvalidateVisual();
     }
 
+    private void DrawDetailViews(SKCanvas canvas)
+    {
+        SKColor circleColor = ParseColor(_appearance.Frame, new SKColor(143, 164, 188));
+        SKColor contentColor = ParseColor(_appearance.Outline, SKColors.White);
+        foreach (DetailViewItem dv in _scene.DetailViews)
+        {
+            using var circlePaint = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = circleColor,
+                StrokeWidth = 1.5f / _zoom,
+                IsAntialias = true
+            };
+            DrawPolyline(canvas, dv.DestinationCircle(), circlePaint);
+
+            using var contentPaint = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = contentColor,
+                StrokeWidth = 1f / _zoom,
+                IsAntialias = true
+            };
+            foreach (RenderPolyline rp in dv.Content)
+            {
+                DrawPolyline(canvas, rp.Points, contentPaint);
+            }
+        }
+    }
+
     private void DrawLeaderPreview(SKCanvas canvas)
     {
         if (_tool != CanvasTool.Leader || _leaderPoints.Count == 0)
@@ -809,6 +848,11 @@ public class ContourCanvas : Grid
             HandleHatchClick(ScreenToModel(e.GetPosition(this)));
             return;
         }
+        if (_tool == CanvasTool.DetailView)
+        {
+            HandleDetailViewClick(ScreenToModel(e.GetPosition(this)));
+            return;
+        }
 
         _boxSelecting = true;
         _boxStart = e.GetPosition(this);
@@ -877,6 +921,37 @@ public class ContourCanvas : Grid
                 TextSize = DefaultTextSize
             });
             _contLast = model;
+        }
+        _sk.InvalidateVisual();
+    }
+
+    private void HandleDetailViewClick(DrawingPoint model)
+    {
+        if (_detailCenter == null)
+        {
+            _detailCenter = model;
+            _dimCursor = model;
+        }
+        else if (_detailRadius <= 0f)
+        {
+            _detailRadius = Distance(_detailCenter.Value, model);
+            _dimCursor = model;
+        }
+        else
+        {
+            var content = DetailView.Generate(_model?.Polylines ?? new List<RenderPolyline>(), _detailCenter.Value, _detailRadius, 2f, model);
+            PushUndo();
+            _scene.DetailViews.Add(new DetailViewItem
+            {
+                Id = "detail-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                Center = _detailCenter.Value,
+                Radius = _detailRadius,
+                Factor = 2f,
+                Destination = model,
+                Content = content
+            });
+            _detailCenter = null;
+            _detailRadius = 0f;
         }
         _sk.InvalidateVisual();
     }
@@ -1161,6 +1236,12 @@ public class ContourCanvas : Grid
             boxes.Add(f.Bounds);
             moves.Add((dx, dy) => f.Translate(dx, dy));
         }
+        foreach (DetailViewItem dv in _scene.DetailViews)
+        {
+            if (!_selectedItems.Contains(dv.Id)) continue;
+            boxes.Add(PolyBounds(dv.DestinationCircle()));
+            moves.Add((dx, dy) => dv.Translate(dx, dy));
+        }
 
         if (boxes.Count == 0)
         {
@@ -1187,6 +1268,7 @@ public class ContourCanvas : Grid
         _scene.Leaders.RemoveAll(l => _selectedItems.Contains(l.Id));
         _scene.Hatches.RemoveAll(h => _selectedItems.Contains(h.Id));
         _scene.Frames.RemoveAll(f => _selectedItems.Contains(f.Id));
+        _scene.DetailViews.RemoveAll(dv => _selectedItems.Contains(dv.Id));
         _selectedItems.Clear();
         _sk.InvalidateVisual();
     }
