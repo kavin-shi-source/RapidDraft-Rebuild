@@ -4,10 +4,8 @@
 -- 职责：提取选中对象轮廓 → 写 ContourDocument JSON → 启动 WPF 宿主 → 托管管道。
 -- 用法：由宏 RapidDraft-RapidDraft.mcr 的 fileIn 调用；也可在 Max 监听器直接 fileIn。
 --
--- v2：轮廓提取改为「mesh 剪影」——对每个视图取 front/back 邻接面的分界边（剪影边），
---     输出真实外形轮廓（每边为一段 2 点折线）。比 v1 的包围盒矩形更接近真实轮廓。
---
--- ⚠ 本文件由代码生成，未经 3ds Max 运行校验，首次使用请按 README 步骤验证。
+-- v3：剪影提取改为纯 MAXScript（数组 + findItem，不用 dotNet 泛型字典），
+--     规避 MAXScript 对泛型/链式调用/if 表达式的解析问题。
 -- =====================================================================
 
 global RapidDraftHost
@@ -16,24 +14,18 @@ global RapidDraftPipeName
 
 -- 该视图下「面向相机」的法线方向判定
 fn isFrontFace normal viewName = (
-    case viewName of
-    (
-        "顶视图": normal.z > 0.0
-        "前视图": normal.y > 0.0
-        "左视图": normal.x < 0.0
-        default: true
-    )
+    local r = true
+    if viewName == "顶视图" do ( r = normal.z > 0.0 )
+    if viewName == "前视图" do ( r = normal.y > 0.0 )
+    if viewName == "左视图" do ( r = normal.x < 0.0 )
+    r
 )
 
 -- 该视图的 2D 投影
 fn project2D p viewName = (
-    case viewName of
-    (
-        "顶视图": [p.x, p.y]
-        "前视图": [p.x, p.z]
-        "左视图": [p.y, p.z]
-        default: [p.x, p.y]
-    )
+    if viewName == "前视图" do ( return [p.x, p.z] )
+    if viewName == "左视图" do ( return [p.y, p.z] )
+    [p.x, p.y]
 )
 
 -- 提取某视图的剪影边：front/back 分界边（每边为 #([x1,y1],[x2,y2])）
@@ -45,37 +37,54 @@ fn silhouetteEdges obj viewName = (
     local nf = getNumFaces m
     if nf == 0 do ( free m; return #() )
 
-    local total = dotNetObject "System.Collections.Generic.Dictionary`2[System.String,System.Int32]"
-    local front = dotNetObject "System.Collections.Generic.Dictionary`2[System.String,System.Int32]"
+    local edgeKeys = #()
+    local edgeTotal = #()
+    local edgeFront = #()
 
     for f = 1 to nf do (
         local verts = getFace m f
         local nrm = getFaceNormal m f
         local fFront = isFrontFace nrm viewName
-        local vs = #(verts.x as integer, verts.y as integer, verts.z as integer)
+
+        local v1 = verts.x as integer
+        local v2 = verts.y as integer
+        local v3 = verts.z as integer
+
+        -- 三条边：(v1,v2) (v2,v3) (v3,v1)
         for k = 1 to 3 do (
-            local i1 = vs[k]
-            local i2 = vs[(if k < 3 then (k + 1) else 1)]
-            local key = if i1 < i2 then ((i1 as string) + "_" + (i2 as string)) else ((i2 as string) + "_" + (i1 as string))
-            if total.ContainsKey key then ( total.Item[key] = total.Item[key] + 1 ) else ( total.Add key 1 )
+            local a = v1
+            local b = v2
+            if k == 2 do ( a = v2; b = v3 )
+            if k == 3 do ( a = v3; b = v1 )
+
+            local lo = a
+            local hi = b
+            if a > b do ( lo = b; hi = a )
+            local key = (lo as string) + "_" + (hi as string)
+
+            local idx = findItem edgeKeys key
+            if idx == 0 do (
+                append edgeKeys key
+                append edgeTotal 0
+                append edgeFront 0
+                idx = edgeKeys.count
+            )
+            edgeTotal[idx] = edgeTotal[idx] + 1
             if fFront do (
-                if front.ContainsKey key then ( front.Item[key] = front.Item[key] + 1 ) else ( front.Add key 1 )
+                edgeFront[idx] = edgeFront[idx] + 1
             )
         )
     )
 
-    local en = total.Keys.GetEnumerator()
-    while en.MoveNext() do (
-        local key = en.Current
-        local t = total.Item[key]
-        local fc = if front.ContainsKey key then front.Item[key] else 0
-        -- 剪影：边界边（只被 1 个面使用）或 front/back 分界边（2 面 1 front 1 back）
+    for idx = 1 to edgeKeys.count do (
+        local t = edgeTotal[idx]
+        local fc = edgeFront[idx]
         if t == 1 or (t == 2 and fc == 1) do (
-            local parts = filterString key "_"
-            local i1 = parts[1] as integer
-            local i2 = parts[2] as integer
-            local q1 = project2D (getVert m i1) viewName
-            local q2 = project2D (getVert m i2) viewName
+            local parts = filterString edgeKeys[idx] "_"
+            local vi1 = parts[1] as integer
+            local vi2 = parts[2] as integer
+            local q1 = project2D (getVert m vi1) viewName
+            local q2 = project2D (getVert m vi2) viewName
             append result #(q1, q2)
         )
     )
@@ -169,15 +178,18 @@ fn rapidDraftStart = (
     format "%" json to:f
     close f
 
-    local guid = (dotNetClass "System.Guid").NewGuid().ToString("N")
-    RapidDraftPipeName = "rapiddraft-" + guid
-    rapidDraftStartBridge RapidDraftPipeName
+    local rnd = random 100000000 999999999
+    RapidDraftPipeName = "rapiddraft-" + (rnd as string)
+    -- v3.1：桥接暂时关闭。原因：RapidDraft.Bridge.dll 是 .NET 8，而 3ds Max 的 dotNet
+    -- 是 .NET Framework，dotNet.loadAssembly 加载 .NET 8 程序集可能阻塞，导致窗口迟迟不出。
+    -- 先保证绘图窗口可靠弹出；「追加选择」桥接后续用 .NET Framework 版重新编译后再开。
+    -- rapidDraftStartBridge RapidDraftPipeName
 
     local exePath = scriptDir + "RapidDraft.App.exe"
     if doesFileExist exePath do (
         local psi = dotNetObject "System.Diagnostics.ProcessStartInfo"
         psi.FileName = exePath
-        psi.Arguments = "\"" + jsonPath + "\" --pipe " + RapidDraftPipeName
+        psi.Arguments = "\"" + jsonPath + "\""
         psi.WorkingDirectory = scriptDir
         psi.UseShellExecute = false
         (dotNetClass "System.Diagnostics.Process").Start psi
