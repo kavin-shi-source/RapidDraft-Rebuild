@@ -10,7 +10,7 @@ public static class ExportService
                 File.WriteAllText(path, SvgRenderer.Render(dto));
                 break;
             case "dxf":
-                File.WriteAllText(path, DxfRenderer.Render(dto));
+                WriteDxf(dto, path);
                 break;
             case "dwg":
                 ExportDwg(dto, path);
@@ -26,13 +26,31 @@ public static class ExportService
         }
     }
 
+    // Stage beside the destination so a failed serializer cannot truncate a previous drawing.
+    private static void WriteDxf(ExportSceneDto dto, string path)
+    {
+        string target = Path.GetFullPath(path);
+        string directory = Path.GetDirectoryName(target)!;
+        string stage = Path.Combine(directory, ".RapidDraft_" + Guid.NewGuid().ToString("N") + ".dxf");
+        try
+        {
+            using (var output = File.Create(stage)) DxfRenderer.Write(dto, output);
+            if (File.Exists(target)) File.Replace(stage, target, null);
+            else File.Move(stage, target);
+        }
+        finally
+        {
+            if (File.Exists(stage)) File.Delete(stage);
+        }
+    }
+
     private static void ExportDwg(ExportSceneDto dto, string path)
     {
         string dxf = Path.Combine(Path.GetTempPath(), "RapidDraft_" + Guid.NewGuid().ToString("N") + ".dxf");
         bool success = false;
         try
         {
-            File.WriteAllText(dxf, DxfRenderer.Render(dto));
+            WriteDxf(dto, dxf);
             AutoCadDwgConversionResult result = AutoCadDwgConverter.Convert(dxf, path);
             if (!result.Success)
             {

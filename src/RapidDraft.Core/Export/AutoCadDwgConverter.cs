@@ -37,10 +37,12 @@ public static class AutoCadDwgConverter
             string input = Path.Combine(job, "input.dxf");
             string script = Path.Combine(job, "convert.scr");
             string stage = Path.Combine(directory, ".RapidDraft_" + Guid.NewGuid().ToString("N") + ".dwg");
+            string converted = Path.Combine(job, "output.dwg");
             try
             {
                 File.Copy(dxfPath, input);
-                File.WriteAllText(script, BuildSaveScript(stage), new UTF8Encoding(false));
+                // The script uses an ASCII basename, avoiding locale-dependent encoding of the user-selected path.
+                File.WriteAllText(script, BuildSaveScript("output.dwg"), new UTF8Encoding(false));
                 var startInfo = new ProcessStartInfo
                 {
                     FileName = console,
@@ -70,7 +72,8 @@ public static class AutoCadDwgConverter
                     if (process.ExitCode != 0)
                         throw new InvalidOperationException($"{label} 返回错误代码 {process.ExitCode}。");
                 }
-                if (!IsValidDwg(stage)) throw new InvalidDataException(label + " 未生成有效的 DWG 文件头。");
+                if (!IsValidDwg(converted)) throw new InvalidDataException(label + " 未在诊断目录生成有效的 DWG 文件头。");
+                File.Copy(converted, stage);
 
                 // Publish only after conversion succeeds. Never delete the previous drawing on failure.
                 if (File.Exists(target)) File.Replace(stage, target, null);
@@ -91,7 +94,7 @@ public static class AutoCadDwgConverter
 
     public static string BuildSaveScript(string dwgPath)
     {
-        string path = Path.GetFullPath(dwgPath).Replace('\\', '/').Replace("\"", "\"\"");
+        string path = (Path.IsPathRooted(dwgPath) ? Path.GetFullPath(dwgPath) : dwgPath).Replace('\\', '/').Replace("\"", "\"\"");
         return "_.SAVEAS\r\n2018\r\n\"" + path + "\"\r\n_.QUIT\r\n";
     }
 

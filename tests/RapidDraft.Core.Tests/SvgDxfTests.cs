@@ -1,5 +1,8 @@
 using System.Drawing;
 using System.Text.Json;
+using System.Text;
+using netDxf;
+using netDxf.Units;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
@@ -19,6 +22,14 @@ public class SvgDxfTests
         return ExportSceneDto.From(RenderModel.From(doc));
     }
 
+    private static DxfDocument ReadDxf(ExportSceneDto dto)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(DxfRenderer.Render(dto)));
+        var document = DxfDocument.Load(stream);
+        Assert.NotNull(document);
+        return document!;
+    }
+
     [Fact]
     public void Svg_ContainsExpectedElements()
     {
@@ -32,15 +43,10 @@ public class SvgDxfTests
     [Fact]
     public void Dxf_ContainsExpectedEntities()
     {
-        string dxf = DxfRenderer.Render(LoadDto());
-        Assert.Contains("LWPOLYLINE", dxf);
-        Assert.Contains("100\nAcDbPolyline\n", dxf);
-        Assert.Contains("100\nAcDbEntity\n", dxf);
-        Assert.Contains("9\n$INSUNITS\n70\n4\n", dxf);
-        Assert.Contains("8\n0", dxf);      // 图层 0
-        Assert.Contains("70\n1", dxf);     // 闭合标志位
-        Assert.DoesNotContain("NaN", dxf);
-        Assert.EndsWith("0\nEOF\n", dxf);
+        var dxf = ReadDxf(LoadDto());
+        Assert.Equal(DrawingUnits.Millimeters, dxf.DrawingVariables.InsUnits);
+        Assert.Contains(dxf.Entities.Polylines2D, p => p.IsClosed);
+        Assert.Contains(dxf.Entities.Polylines2D, p => p.Layer.Name == "0");
     }
 
     [Fact]
@@ -73,10 +79,9 @@ public class SvgDxfTests
         Assert.Contains("<text", svg);
         Assert.Contains("3000 mm", svg);
 
-        string dxf = DxfRenderer.Render(withDim);
-        Assert.Contains("TEXT", dxf);
-        Assert.Contains("SOLID", dxf);
-        Assert.Contains("3000 mm", dxf);
+        var dxf = ReadDxf(withDim);
+        Assert.NotEmpty(dxf.Entities.Solids);
+        Assert.Contains(dxf.Entities.Texts, t => t.Value == "3000 mm");
     }
 
     [Fact]
@@ -93,9 +98,9 @@ public class SvgDxfTests
         Assert.Contains("前台", svg);
         Assert.Contains("工艺说明", svg);
 
-        string dxf = DxfRenderer.Render(dto);
-        Assert.Contains("前台", dxf);
-        Assert.Contains("工艺说明", dxf);
+        var dxf = ReadDxf(dto);
+        Assert.Contains(dxf.Entities.Texts, t => t.Value == "前台");
+        Assert.Contains(dxf.Entities.Texts, t => t.Value == "工艺说明");
     }
 
     [Fact]
@@ -112,8 +117,8 @@ public class SvgDxfTests
         });
         var dto = ExportSceneDto.From(RenderModel.From(doc), scene);
 
-        string dxf = DxfRenderer.Render(dto);
-        Assert.Contains("\nLINE\n", dxf);
+        var dxf = ReadDxf(dto);
+        Assert.NotEmpty(dxf.Entities.Lines);
 
         string svg = SvgRenderer.Render(dto);
         Assert.Contains("<line", svg);
@@ -132,9 +137,9 @@ public class SvgDxfTests
         Assert.Contains("<rect", svg);
         Assert.Contains("展台方案", svg);
 
-        string dxf = DxfRenderer.Render(dto);
-        Assert.Contains("展台方案", dxf);
-        Assert.Contains("LWPOLYLINE", dxf);
+        var dxf = ReadDxf(dto);
+        Assert.Contains(dxf.Entities.Texts, t => t.Value == "展台方案");
+        Assert.NotEmpty(dxf.Entities.Polylines2D);
     }
 
     [Fact]
@@ -171,8 +176,7 @@ public class SvgDxfTests
         var p = Assert.Single(dto.Polylines);
         Assert.Equal("粗线", p.CadLayer);
         Assert.Equal(0.5f, p.Width, 3);
-        string dxf = DxfRenderer.Render(dto);
-        Assert.Contains("8\n粗线\n", dxf);
-        Assert.Contains("2\n粗线\n", dxf);
+        var dxf = ReadDxf(dto);
+        Assert.Equal("粗线", Assert.Single(dxf.Entities.Polylines2D).Layer.Name);
     }
 }

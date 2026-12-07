@@ -1,6 +1,10 @@
 using System.Drawing;
-using System.Globalization;
 using System.Text;
+using netDxf;
+using netDxf.Entities;
+using netDxf.Header;
+using netDxf.Tables;
+using netDxf.Units;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Hatch;
@@ -8,183 +12,159 @@ using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Export;
 
-/// <summary>Write AC1024 (DXF 2010), in millimetres, with model-space ownership and entity subclass markers.</summary>
+/// <summary>
+/// Serializes the existing drawing primitives through a DXF library, rather than
+/// manually maintaining handles, subclass markers, layout dictionaries and tables.
+/// Drawing coordinates are already millimetres and are never scaled here.
+/// </summary>
 public static class DxfRenderer
 {
     public static string Render(ExportSceneDto dto)
     {
-        var w = new Writer();
-        w.Begin(dto.Polylines.Select(p => p.CadLayer));
-        foreach (ColorPlanTriangle t in dto.ColorPlans)
-            w.Solid(new[] { t.P1, t.P2, t.P3 });
-        foreach (ExportPolylineDto p in dto.Polylines)
-            w.Polyline(p.Points, p.Closed, p.Width, p.CadLayer, p.Dashed);
-        foreach (DimensionGeometry d in dto.Dimensions)
-        {
-            foreach (var (a, b) in d.Lines) w.Line(a, b);
-            foreach (var arc in d.Arcs) w.Polyline(arc);
-            foreach (var arrow in d.Arrows) w.Solid(arrow);
-            foreach (var (pos, rotation, text) in d.Texts) w.Text(pos, d.TextSize, text, rotation * 180f / MathF.PI);
-        }
-        foreach (TextItem t in dto.Texts) w.Text(t.Position, t.Size, t.Value, t.Rotation * 180f / MathF.PI);
-        foreach (LeaderItem l in dto.Leaders)
-        {
-            var pts = l.EffectivePoints;
-            if (pts.Count < 2) continue;
-            w.Polyline(pts);
-            w.Solid(DimensionGeometry.FilledArrow(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)));
-            w.Text(pts[^1], l.TextSize, l.Text, 0);
-        }
-        foreach (HatchItem h in dto.Hatches)
-            foreach (HatchSegment s in h.Segments(1f)) w.Line(s.A, s.B);
-        foreach (FrameItem f in dto.Frames)
-        {
-            w.Rectangle(f.Bounds, 0.5f);
-            var tb = FrameGeometry.TitleBlock(f.Bounds);
-            w.Rectangle(tb, 0.3f);
-            w.Text(new PointF(tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f), FrameGeometry.TitleTextSize(tb), f.Title, 0);
-        }
-        foreach (DetailViewItem dv in dto.DetailViews)
-        {
-            w.Polyline(dv.DestinationCircle(), true);
-            foreach (var rp in dv.Content) w.Polyline(rp.Points, rp.Closed);
-        }
-        return w.Finish();
+        using var stream = new MemoryStream();
+        Write(dto, stream);
+        return Encoding.UTF8.GetString(stream.ToArray()).TrimStart('\uFEFF');
     }
 
-    private sealed class Writer
+    public static void Write(ExportSceneDto dto, Stream output)
     {
-        private readonly StringBuilder _body = new();
-        private int _handle = 0x20;
-        private string _modelSpace = "";
-        private string _paperSpace = "";
+        DxfDocument document = BuildDocument(dto);
+        if (!document.Save(output, false))
+            throw new InvalidDataException("DXF 序列化失败。");
+    }
 
-        private string Handle() => (_handle++).ToString("X", CultureInfo.InvariantCulture);
-        private void G(int code, string value) => _body.Append(code).Append('\n').Append(value).Append('\n');
-        private void G(int code, int value) => G(code, value.ToString(CultureInfo.InvariantCulture));
-        private void G(int code, float value)
+    private static DxfDocument BuildDocument(ExportSceneDto dto)
+    {
+        var document = new DxfDocument(DxfVersion.AutoCad2010);
+        document.DrawingVariables.InsUnits = DrawingUnits.Millimeters;
+        var layers = new Dictionary<string, Layer>(StringComparer.OrdinalIgnoreCase);
+        // Windows installations with the optional Chinese font can display CJK labels.
+        // The DXF stores the font reference, not the font file itself.
+        var textStyle = new TextStyle("RapidDraftText", "simhei.ttf");
+
+        foreach (ColorPlanTriangle triangle in dto.ColorPlans)
+            AddSolid(new[] { triangle.P1, triangle.P2, triangle.P3 });
+        foreach (ExportPolylineDto polyline in dto.Polylines)
+            AddPolyline(polyline.Points, polyline.Closed, polyline.Width, polyline.CadLayer, polyline.Dashed);
+        foreach (DimensionGeometry dimension in dto.Dimensions)
         {
-            if (!float.IsFinite(value)) throw new InvalidDataException("DXF contains a non-finite coordinate.");
-            G(code, value.ToString("R", CultureInfo.InvariantCulture));
+            foreach (var (a, b) in dimension.Lines) AddLine(a, b);
+            foreach (var arc in dimension.Arcs) AddPolyline(arc);
+            foreach (var arrow in dimension.Arrows) AddSolid(arrow);
+            foreach (var (position, rotation, text) in dimension.Texts)
+                AddText(position, dimension.TextSize, text, rotation * 180f / MathF.PI);
         }
-        private static string Layer(string? value)
+        foreach (TextItem text in dto.Texts)
+            AddText(text.Position, text.Size, text.Value, text.Rotation * 180f / MathF.PI);
+        foreach (LeaderItem leader in dto.Leaders)
         {
-            if (string.IsNullOrWhiteSpace(value)) return "0";
-            const string invalid = "<>/\\\":;?*|=,";
-            string clean = new(value.Select(c => char.IsControl(c) || invalid.Contains(c) ? '_' : c).ToArray());
-            return clean.Length > 255 ? clean[..255] : clean;
+            var points = leader.EffectivePoints;
+            if (points.Count < 2) continue;
+            AddPolyline(points);
+            AddSolid(DimensionGeometry.FilledArrow(points[0], LeaderGeometry.ArrowDirection(leader), LeaderGeometry.ArrowSize(leader)));
+            AddText(points[^1], leader.TextSize, leader.Text, 0);
         }
-        private void Section(string name) { G(0, "SECTION"); G(2, name); }
-        private void EndSection() => G(0, "ENDSEC");
-        private string Table(string name, int count)
+        foreach (HatchItem hatch in dto.Hatches)
+            foreach (HatchSegment segment in hatch.Segments(1f)) AddLine(segment.A, segment.B);
+        foreach (FrameItem frame in dto.Frames)
         {
-            string handle = Handle();
-            G(0, "TABLE"); G(2, name); G(5, handle); G(330, "0"); G(100, "AcDbSymbolTable"); G(70, count);
-            return handle;
+            AddRectangle(frame.Bounds, 0.5f);
+            var titleBlock = FrameGeometry.TitleBlock(frame.Bounds);
+            AddRectangle(titleBlock, 0.3f);
+            AddText(new PointF(titleBlock.Left + titleBlock.Width / 2f, titleBlock.Top + titleBlock.Height / 2f),
+                FrameGeometry.TitleTextSize(titleBlock), frame.Title, 0);
         }
-        private void Record(string name, string owner, string subclass, string handle)
+        foreach (DetailViewItem detail in dto.DetailViews)
         {
-            G(0, name); G(5, handle); G(330, owner); G(100, "AcDbSymbolTableRecord"); G(100, subclass);
+            AddPolyline(detail.DestinationCircle(), true);
+            foreach (var polyline in detail.Content) AddPolyline(polyline.Points, polyline.Closed);
         }
-        private void EndTable() => G(0, "ENDTAB");
-        private void LineType(string owner, string name, float[] pattern)
+        return document;
+
+        Layer ResolveLayer(string? value)
         {
-            Record("LTYPE", owner, "AcDbLinetypeTableRecord", Handle());
-            G(2, name); G(70, 0); G(3, name); G(72, 65); G(73, pattern.Length); G(40, pattern.Sum(x => Math.Abs(x)));
-            foreach (float item in pattern) { G(49, item); G(74, 0); }
-        }
-        private void Block(string name, string owner)
-        {
-            Entity("BLOCK", "AcDbBlockBegin", "0", false, owner);
-            G(2, name); G(70, 0); G(10, 0f); G(20, 0f); G(30, 0f); G(3, name); G(1, "");
-            Entity("ENDBLK", "AcDbBlockEnd", "0", false, owner);
-        }
-        public void Begin(IEnumerable<string> layers)
-        {
-            _modelSpace = Handle();
-            _paperSpace = Handle();
-            Section("TABLES");
-            string lt = Table("LTYPE", 4);
-            LineType(lt, "BYBLOCK", Array.Empty<float>());
-            LineType(lt, "BYLAYER", Array.Empty<float>());
-            LineType(lt, "CONTINUOUS", Array.Empty<float>());
-            // Add the dashed type as an ordinary, model-space linetype.
-            LineType(lt, "DASHED", new[] { 12f, -6f });
-            EndTable();
-            var names = layers.Select(Layer).Append("0").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            string lay = Table("LAYER", names.Length);
-            foreach (string name in names)
+            string name = SanitizeLayer(value);
+            if (!layers.TryGetValue(name, out Layer? layer))
             {
-                Record("LAYER", lay, "AcDbLayerTableRecord", Handle());
-                G(2, name); G(70, 0); G(62, 7); G(6, "CONTINUOUS");
+                layer = new Layer(name);
+                layers.Add(name, layer);
             }
-            EndTable();
-            string style = Table("STYLE", 1);
-            Record("STYLE", style, "AcDbTextStyleTableRecord", Handle());
-            G(2, "STANDARD"); G(70, 0); G(40, 0f); G(41, 1f); G(50, 0f); G(71, 0); G(42, 2.5f); G(3, "txt"); G(4, "");
-            EndTable();
-            string blocks = Table("BLOCK_RECORD", 2);
-            Record("BLOCK_RECORD", blocks, "AcDbBlockTableRecord", _modelSpace);
-            G(2, "*Model_Space"); G(70, 0); G(280, 1); G(281, 0);
-            Record("BLOCK_RECORD", blocks, "AcDbBlockTableRecord", _paperSpace);
-            G(2, "*Paper_Space"); G(70, 0); G(280, 1); G(281, 0);
-            EndTable();
-            EndSection();
-            Section("BLOCKS");
-            Block("*Model_Space", _modelSpace);
-            Block("*Paper_Space", _paperSpace);
-            EndSection();
-            Section("ENTITIES");
+            return layer;
         }
-        private void Entity(string type, string subclass, string layer = "0", bool dashed = false, string? owner = null)
+
+        void AddPolyline(IReadOnlyList<PointF> points, bool closed = false, float width = 0f, string layerName = "0", bool dashed = false)
         {
-            G(0, type); G(5, Handle()); G(330, owner ?? _modelSpace); G(100, "AcDbEntity"); G(8, Layer(layer));
-            if (dashed) G(6, "DASHED");
-            G(100, subclass);
+            if (points.Count < 2) return;
+            int count = points.Count;
+            if (closed && count > 2 && points[0] == points[^1]) count--;
+            var vertices = new List<Vector2>(count);
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 vertex = ToVector(points[i]);
+                if (vertices.Count == 0 || !vertices[^1].Equals(vertex)) vertices.Add(vertex);
+            }
+            if (vertices.Count < 2) return;
+            if (closed && vertices.Count > 2 && vertices[0].Equals(vertices[^1])) vertices.RemoveAt(vertices.Count - 1);
+            if (!float.IsFinite(width) || width < 0f) throw new InvalidDataException("DXF 线宽非法。");
+            var entity = new Polyline2D(vertices, closed && vertices.Count > 2)
+            {
+                Layer = ResolveLayer(layerName),
+                Linetype = dashed ? Linetype.Dashed : Linetype.Continuous
+            };
+            entity.SetConstantWidth(width);
+            document.Entities.Add(entity);
         }
-        private void Point(int code, PointF point, bool z = true)
+
+        void AddLine(PointF a, PointF b)
         {
-            G(code, point.X); G(code + 10, point.Y);
-            if (z) G(code + 20, 0f);
+            Vector2 start = ToVector(a), end = ToVector(b);
+            if (start.Equals(end)) return;
+            document.Entities.Add(new Line(start, end));
         }
-        public void Polyline(IReadOnlyList<PointF> pts, bool closed = false, float width = 0f, string layer = "0", bool dashed = false)
+
+        void AddSolid(IReadOnlyList<PointF> points)
         {
-            if (pts.Count < 2) return;
-            int count = pts.Count;
-            if (closed && count > 2 && pts[0] == pts[^1]) count--;
-            if (count < 2) return;
-            Entity("LWPOLYLINE", "AcDbPolyline", layer, dashed);
-            G(90, count); G(70, closed && count > 2 ? 1 : 0); G(43, width);
-            for (int i = 0; i < count; i++) Point(10, pts[i], false);
+            if (points.Count < 3) return;
+            Vector2 a = ToVector(points[0]), b = ToVector(points[1]), c = ToVector(points[2]);
+            double cross = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+            if (Math.Abs(cross) <= 1e-12) return;
+            document.Entities.Add(new Solid(a, b, c));
         }
-        public void Line(PointF a, PointF b)
+
+        void AddText(PointF position, float height, string value, float rotation)
         {
-            Entity("LINE", "AcDbLine"); Point(10, a); Point(11, b);
+            Vector2 anchor = ToVector(position);
+            if (!float.IsFinite(height) || height <= 0f || !float.IsFinite(rotation))
+                throw new InvalidDataException("DXF 文字尺寸或旋转角非法。");
+            string text = new(value.Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+            if (string.IsNullOrWhiteSpace(text)) return;
+            document.Entities.Add(new Text(text, anchor, height)
+            {
+                Alignment = TextAlignment.MiddleCenter,
+                Rotation = rotation,
+                Style = textStyle
+            });
         }
-        public void Solid(IReadOnlyList<PointF> pts)
+
+        void AddRectangle(RectangleF bounds, float width) => AddPolyline(new[]
         {
-            if (pts.Count < 3) return;
-            Entity("SOLID", "AcDbTrace");
-            Point(10, pts[0]); Point(11, pts[1]); Point(12, pts[2]); Point(13, pts[2]);
-        }
-        public void Text(PointF pos, float height, string text, float rotation)
-        {
-            Entity("TEXT", "AcDbText"); Point(10, pos); G(40, height);
-            G(1, text.Replace('\r', ' ').Replace('\n', ' '));
-            G(50, rotation); G(7, "STANDARD"); G(72, 1); Point(11, pos);
-            G(73, 2);
-        }
-        public void Rectangle(RectangleF b, float width) => Polyline(new[]
-        {
-            new PointF(b.Left, b.Top), new PointF(b.Right, b.Top),
-            new PointF(b.Right, b.Bottom), new PointF(b.Left, b.Bottom)
+            new PointF(bounds.Left, bounds.Top), new PointF(bounds.Right, bounds.Top),
+            new PointF(bounds.Right, bounds.Bottom), new PointF(bounds.Left, bounds.Bottom)
         }, true, width);
-        public string Finish()
-        {
-            EndSection(); G(0, "EOF");
-            var header = new StringBuilder("0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1024\n9\n$INSUNITS\n70\n4\n9\n$MEASUREMENT\n70\n1\n9\n$HANDSEED\n5\n");
-            header.Append(_handle.ToString("X", CultureInfo.InvariantCulture)).Append("\n0\nENDSEC\n");
-            return header.Append(_body).ToString();
-        }
+    }
+
+    private static Vector2 ToVector(PointF point)
+    {
+        if (!float.IsFinite(point.X) || !float.IsFinite(point.Y))
+            throw new InvalidDataException("DXF 坐标包含 NaN 或 Infinity。");
+        return new Vector2(point.X, point.Y);
+    }
+
+    private static string SanitizeLayer(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "0";
+        const string invalid = "<>/\\\":;?*|=,";
+        string clean = new(value.Select(c => char.IsControl(c) || invalid.Contains(c) ? '_' : c).ToArray());
+        return clean.Length > 255 ? clean[..255] : clean;
     }
 }

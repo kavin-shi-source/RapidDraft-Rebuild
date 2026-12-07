@@ -16,8 +16,17 @@ jobs:
       - run: dotnet restore RapidDraft.sln
       - run: dotnet build RapidDraft.sln --configuration Release --no-restore
       - run: dotnet test RapidDraft.sln --configuration Release --no-build --logger "trx"
+        env:
+          RAPIDDRAFT_DXF_TEST_ARTIFACTS: ${{ github.workspace }}/dxf-validation
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ezdxf==1.4.4
+      - run: python tests/validate_dxf.py dxf-validation/roundtrip.dxf
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: test-results
-          path: '**/TestResults/*.trx'
+          path: |
+            **/TestResults/*.trx
+            dxf-validation/*.dxf
