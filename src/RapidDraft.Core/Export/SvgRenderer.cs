@@ -90,6 +90,18 @@ public static class SvgRenderer
         }
         sb.Append("  </g>\n");
 
+        // 图框：外框 + 标题栏 + 标题文字
+        foreach (FrameItem f in dto.Frames)
+        {
+            sb.Append($"  <rect x=\"{F(f.Bounds.Left - minX)}\" y=\"{F(maxY - f.Bounds.Bottom)}\" ")
+              .Append($"width=\"{F(f.Bounds.Width)}\" height=\"{F(f.Bounds.Height)}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.5\"/>\n");
+            var tb = FrameGeometry.TitleBlock(f.Bounds);
+            sb.Append($"  <rect x=\"{F(tb.Left - minX)}\" y=\"{F(maxY - tb.Bottom)}\" ")
+              .Append($"width=\"{F(tb.Width)}\" height=\"{F(tb.Height)}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.3\"/>\n");
+            var center = new System.Drawing.PointF(tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f);
+            sb.Append(Text(center, 0f, f.Title, FrameGeometry.TitleTextSize(tb), minX, maxY));
+        }
+
         sb.Append("</svg>\n");
         return sb.ToString();
     }

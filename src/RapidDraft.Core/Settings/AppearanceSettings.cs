@@ -12,4 +12,6 @@ public sealed class AppearanceSettings
     public string Grid { get; set; } = "#2A2A2A";
 
     public string Dimension { get; set; } = "#3D8BFF";
+
+    public string Frame { get; set; } = "#8FA4BC";
 }

@@ -172,6 +172,7 @@ public class ContourCanvas : Grid
         DrawLeaders(canvas);
         DrawLeaderPreview(canvas);
         DrawHatches(canvas);
+        DrawFrames(canvas);
         canvas.Restore();
 
         if (_boxSelecting && _tool == CanvasTool.Select)
@@ -428,6 +429,50 @@ public class ContourCanvas : Grid
                 canvas.DrawLine(s.A.X, s.A.Y, s.B.X, s.B.Y, line);
             }
         }
+    }
+
+    private void DrawFrames(SKCanvas canvas)
+    {
+        SKColor color = ParseColor(_appearance.Frame, new SKColor(143, 164, 188));
+        using var border = new SKPaint
+        {
+            Style = SKPaintStyle.Stroke,
+            Color = color,
+            StrokeWidth = 3f / _zoom,
+            IsAntialias = true
+        };
+        using var thin = new SKPaint
+        {
+            Style = SKPaintStyle.Stroke,
+            Color = color,
+            StrokeWidth = 1.5f / _zoom,
+            IsAntialias = true
+        };
+        foreach (FrameItem f in _scene.Frames)
+        {
+            canvas.DrawRect(f.Bounds.Left, f.Bounds.Top, f.Bounds.Width, f.Bounds.Height, border);
+            var tb = FrameGeometry.TitleBlock(f.Bounds);
+            canvas.DrawRect(tb.Left, tb.Top, tb.Width, tb.Height, thin);
+            DrawText(canvas, tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f,
+                FrameGeometry.TitleTextSize(tb), f.Title, 0f, color);
+        }
+    }
+
+    /// <summary>在内容包围盒外加边距添加一个图框。</summary>
+    public void AddFrameAroundContent(string title, float margin = 500f)
+    {
+        DrawingRect b = _bounds;
+        if (b.IsEmpty || b.Width <= 0 || b.Height <= 0)
+        {
+            b = DrawingRect.FromLTRB(0, 0, 4000, 3000);
+        }
+        _scene.Frames.Add(new FrameItem
+        {
+            Id = "frame-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+            Bounds = DrawingRect.FromLTRB(b.Left - margin, b.Top - margin, b.Right + margin, b.Bottom + margin),
+            Title = title
+        });
+        _sk.InvalidateVisual();
     }
 
     private void DrawLeaderPreview(SKCanvas canvas)

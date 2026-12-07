@@ -27,6 +27,8 @@ public sealed class ExportSceneDto
 
     public List<HatchItem> Hatches { get; } = new List<HatchItem>();
 
+    public List<FrameItem> Frames { get; } = new List<FrameItem>();
+
     public RectangleF Bounds { get; set; }
 
     public static ExportSceneDto From(RenderModel model, CanvasScene? scene = null, DimensionStyle? dimensionStyle = null)
@@ -63,6 +65,10 @@ public sealed class ExportSceneDto
             foreach (HatchItem h in scene.Hatches)
             {
                 dto.Hatches.Add(h);
+            }
+            foreach (FrameItem f in scene.Frames)
+            {
+                dto.Frames.Add(f);
             }
         }
         return dto;

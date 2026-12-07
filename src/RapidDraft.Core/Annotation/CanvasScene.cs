@@ -13,4 +13,6 @@ public sealed class CanvasScene
     public List<LeaderItem> Leaders { get; } = new List<LeaderItem>();
 
     public List<HatchItem> Hatches { get; } = new List<HatchItem>();
+
+    public List<FrameItem> Frames { get; } = new List<FrameItem>();
 }

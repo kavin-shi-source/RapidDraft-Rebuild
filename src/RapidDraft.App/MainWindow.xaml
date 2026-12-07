@@ -23,6 +23,7 @@
                 <ToggleButton x:Name="GridToggle" Content="网格" Padding="8,2" Click="GridToggle_Click"/>
                 <Separator/>
                 <Button x:Name="ExportButton" Content="导出…" Padding="8,2" Click="ExportButton_Click"/>
+                <Button x:Name="FrameButton" Content="图框" Padding="8,2" Click="FrameButton_Click"/>
             </ToolBar>
         </ToolBarTray>
 

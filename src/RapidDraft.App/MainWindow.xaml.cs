@@ -81,6 +81,21 @@ public partial class MainWindow : Window
         };
     }
 
+    private void FrameButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document == null)
+        {
+            StatusText.Text = "没有内容，无法添加图框。";
+            return;
+        }
+        var dialog = new TextInputDialog("图框标题（工程名）") { Owner = this };
+        if (dialog.ShowDialog() == true)
+        {
+            Canvas.AddFrameAroundContent(dialog.Value);
+            StatusText.Text = "已添加图框。";
+        }
+    }
+
     private void ExportButton_Click(object sender, RoutedEventArgs e)
     {
         if (_document == null)

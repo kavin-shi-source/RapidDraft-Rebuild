@@ -1,0 +1,13 @@
+using System.Drawing;
+
+namespace RapidDraft.Core.Annotation;
+
+/// <summary>一个图框（图纸外框 + 右下角标题栏）。</summary>
+public sealed class FrameItem
+{
+    public string Id { get; set; } = "";
+
+    public RectangleF Bounds { get; set; }
+
+    public string Title { get; set; } = "";
+}

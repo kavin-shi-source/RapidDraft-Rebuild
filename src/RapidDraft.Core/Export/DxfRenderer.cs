@@ -63,8 +63,27 @@ public static class DxfRenderer
             }
         }
 
+        foreach (FrameItem f in dto.Frames)
+        {
+            AppendRectEntity(sb, f.Bounds, 0.5f);
+            var tb = FrameGeometry.TitleBlock(f.Bounds);
+            AppendRectEntity(sb, tb, 0.3f);
+            AppendTextEntity(sb,
+                new PointF(tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f),
+                FrameGeometry.TitleTextSize(tb), f.Title, 0f);
+        }
+
         sb.Append("0\nENDSEC\n0\nEOF\n");
         return sb.ToString();
+    }
+
+    private static void AppendRectEntity(StringBuilder sb, RectangleF rect, float width)
+    {
+        sb.Append("0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n43\n").Append(F(width)).Append('\n');
+        sb.Append("10\n").Append(F(rect.Left)).Append("\n20\n").Append(F(rect.Top)).Append('\n');
+        sb.Append("10\n").Append(F(rect.Right)).Append("\n20\n").Append(F(rect.Top)).Append('\n');
+        sb.Append("10\n").Append(F(rect.Right)).Append("\n20\n").Append(F(rect.Bottom)).Append('\n');
+        sb.Append("10\n").Append(F(rect.Left)).Append("\n20\n").Append(F(rect.Bottom)).Append('\n');
     }
 
     private static void AppendLineEntity(StringBuilder sb, PointF a, PointF b)

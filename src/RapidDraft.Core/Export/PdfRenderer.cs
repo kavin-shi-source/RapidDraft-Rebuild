@@ -71,6 +71,29 @@ public static class PdfRenderer
                     canvas.DrawLine(s.A.X, s.A.Y, s.B.X, s.B.Y, hatchLine);
                 }
             }
+
+            using var frameLine = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = SKColors.Black,
+                StrokeWidth = 0.5f,
+                IsAntialias = true
+            };
+            using var frameThin = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = SKColors.Black,
+                StrokeWidth = 0.3f,
+                IsAntialias = true
+            };
+            foreach (FrameItem f in dto.Frames)
+            {
+                canvas.DrawRect(f.Bounds.Left, f.Bounds.Top, f.Bounds.Width, f.Bounds.Height, frameLine);
+                var tb = FrameGeometry.TitleBlock(f.Bounds);
+                canvas.DrawRect(tb.Left, tb.Top, tb.Width, tb.Height, frameThin);
+                DrawText(canvas, tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f,
+                    FrameGeometry.TitleTextSize(tb), f.Title, 0f);
+            }
         }
         finally
         {

@@ -115,4 +115,33 @@ public class SvgDxfTests
         string svg = SvgRenderer.Render(dto);
         Assert.Contains("<line", svg);
     }
+
+    [Fact]
+    public void Frame_IsExported()
+    {
+        var doc = JsonSerializer.Deserialize<ContourDocument>(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "sample-scene.json")))!;
+        var scene = new CanvasScene();
+        scene.Frames.Add(new FrameItem { Bounds = new RectangleF(0, 0, 4000, 3000), Title = "展台方案" });
+        var dto = ExportSceneDto.From(RenderModel.From(doc), scene);
+
+        string svg = SvgRenderer.Render(dto);
+        Assert.Contains("<rect", svg);
+        Assert.Contains("展台方案", svg);
+
+        string dxf = DxfRenderer.Render(dto);
+        Assert.Contains("展台方案", dxf);
+        Assert.Contains("LWPOLYLINE", dxf);
+    }
+
+    [Fact]
+    public void FrameGeometry_TitleBlockInBottomRight()
+    {
+        var frame = new RectangleF(0, 0, 4000, 3000);
+        var tb = FrameGeometry.TitleBlock(frame);
+        Assert.Equal(400f, tb.Width, 1);
+        Assert.Equal(120f, tb.Height, 1);
+        Assert.Equal(4000f, tb.Right, 1);
+        Assert.Equal(3000f, tb.Bottom, 1);
+    }
 }
