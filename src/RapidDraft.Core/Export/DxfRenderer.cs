@@ -38,9 +38,9 @@ public static class DxfRenderer
         var document = new DxfDocument(DxfVersion.AutoCad2010);
         document.DrawingVariables.InsUnits = DrawingUnits.Millimeters;
         var layers = new Dictionary<string, Layer>(StringComparer.OrdinalIgnoreCase);
-        // Windows installations with the optional Chinese font can display CJK labels.
-        // The DXF stores the font reference, not the font file itself.
-        var textStyle = new TextStyle("RapidDraftText", "simhei.ttf");
+        // YaHei is a TTC collection on Windows. netDxf accepts a TrueType family
+        // name via style extended data, but its filename constructor rejects TTC.
+        var textStyle = new TextStyle("RapidDraftText", DrawingTypography.Family, netDxf.Tables.FontStyle.Regular);
 
         foreach (ColorPlanTriangle triangle in dto.ColorPlans)
             AddSolid(new[] { triangle.P1, triangle.P2, triangle.P3 });

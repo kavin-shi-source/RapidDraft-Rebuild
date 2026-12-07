@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         LayerCombo.SelectedIndex = 0;
         PopulateAlignCombo();
         PreviewKeyDown += Window_PreviewKeyDown;
+        Canvas.DimensionTextEditRequested += EditDimensionText;
     }
 
     private void PopulateAlignCombo()
@@ -304,6 +305,25 @@ public partial class MainWindow : Window
             client.Dispose();
             StatusText.Text = "连接 3ds Max 失败：" + ex.Message;
         }
+    }
+
+    private void DimensionText_Click(object sender, RoutedEventArgs e)
+    {
+        var dimension = Canvas.GetSelectedDimension();
+        if (dimension == null)
+        {
+            StatusText.Text = "请先选中一个尺寸标注。";
+            return;
+        }
+        EditDimensionText(dimension);
+    }
+
+    private void EditDimensionText(DimensionItem dimension)
+    {
+        var dialog = new TextInputDialog("编辑标注文字", dimension.UserText ?? "",
+            "实测值：" + Canvas.GetMeasuredDimensionText(dimension) + "\n输入 <> 可保留实测值，例如：舞台宽度 <>；留空恢复自动数值。") { Owner = this };
+        if (dialog.ShowDialog() == true && Canvas.SetDimensionText(dimension, dialog.Value))
+            StatusText.Text = "已修改标注文字（测量值不变）。";
     }
 
     private void DimensionTextSize_Click(object sender, RoutedEventArgs e)

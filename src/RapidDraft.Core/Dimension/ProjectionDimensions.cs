@@ -24,6 +24,7 @@ public static class ProjectionDimensions
                     var second = new PointF(axis.B[0], axis.B[1]);
                     dims.Add(new DimensionItem
                     {
+                        Id = "projection-" + Guid.NewGuid().ToString("N"),
                         Kind = "Aligned",
                         First = first,
                         Second = second,

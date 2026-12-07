@@ -187,7 +187,7 @@ public static class SvgRenderer
         float x = Sx(pos, minX);
         float y = Sy(pos, maxY);
         float deg = -rotation * 180f / MathF.PI;
-        return $"    <text x=\"{F(x)}\" y=\"{F(y)}\" font-size=\"{F(size)}\" " +
+        return $"    <text x=\"{F(x)}\" y=\"{F(y)}\" font-size=\"{F(size)}\" font-family=\"{DrawingTypography.SvgFontFamilies}\" " +
                $"text-anchor=\"middle\" dominant-baseline=\"central\" transform=\"rotate({F(deg)} {F(x)} {F(y)})\">{Escape(value)}</text>\n";
     }
 

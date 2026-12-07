@@ -10,6 +10,16 @@ public readonly record struct SnapResult(PointF Point, SnapKind Kind);
 /// <summary>Resolve drawing-space pointer coordinates against visible polylines.</summary>
 public static class SnapEngine
 {
+    public static string DisplayName(SnapKind kind) => kind switch
+    {
+        SnapKind.Endpoint => "端点",
+        SnapKind.Midpoint => "中点",
+        SnapKind.Nearest => "最近点",
+        SnapKind.Intersection => "交点",
+        SnapKind.Perpendicular => "垂足",
+        _ => "捕捉点"
+    };
+
     public static SnapResult? Find(IReadOnlyList<RenderPolyline> polylines, PointF pointer, float tolerance, PointF? reference = null)
     {
         if (!float.IsFinite(tolerance) || tolerance <= 0f) return null;

@@ -182,6 +182,32 @@ public class ContourCanvas : Grid
         return targets.Count;
     }
 
+    public DimensionItem? GetSelectedDimension()
+    {
+        var selected = _scene.Dimensions.Where(d => _selectedItems.Contains(d.Id)).Take(2).ToList();
+        return selected.Count == 1 ? selected[0] : null;
+    }
+
+    public bool SetDimensionText(DimensionItem dimension, string? text)
+    {
+        if (!_scene.Dimensions.Contains(dimension)) return false;
+        string? normalized = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        if (dimension.UserText == normalized) return false;
+        PushUndo();
+        dimension.UserText = normalized;
+        _sk.InvalidateVisual();
+        return true;
+    }
+
+    public string GetMeasuredDimensionText(DimensionItem dimension)
+    {
+        var copy = dimension.Clone();
+        copy.UserText = null;
+        return DimensionGeometry.Compute(copy, _dimensionStyle).Text;
+    }
+
+    public event Action<DimensionItem>? DimensionTextEditRequested;
+
     public void SetSnapEnabled(bool enabled)
     {
         _snapEnabled = enabled;
@@ -406,9 +432,9 @@ public class ContourCanvas : Grid
             SKPoint p = ModelToScreen(snap.Point);
             using var marker = new SKPaint { Color = new SKColor(90, 230, 130), Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f, IsAntialias = true };
             canvas.DrawRect(p.X - 5f, p.Y - 5f, 10f, 10f, marker);
-            using var font = new SKFont { Size = 12f };
+            using var font = DrawingTypography.CreateFont(12f);
             using var label = new SKPaint { Color = marker.Color, IsAntialias = true };
-            canvas.DrawText(snap.Kind.ToString(), p.X + 8f, p.Y - 8f, SKTextAlign.Left, font, label);
+            canvas.DrawText(SnapEngine.DisplayName(snap.Kind), p.X + 8f, p.Y - 8f, SKTextAlign.Left, font, label);
         }
         canvas.Restore();
     }
@@ -856,7 +882,7 @@ public class ContourCanvas : Grid
 
     private void DrawText(SKCanvas canvas, float x, float y, float size, string value, float rotationRad, SKColor color)
     {
-        using var font = new SKFont { Size = size };
+        using var font = DrawingTypography.CreateFont(size);
         using var paint = new SKPaint { Color = color, IsAntialias = true };
         float deg = rotationRad * 180f / MathF.PI;
         canvas.Save();
@@ -922,6 +948,22 @@ public class ContourCanvas : Grid
     {
         base.OnMouseDown(e);
         Focus();
+
+        if (_tool == CanvasTool.Select && e.ChangedButton == MouseButton.Left && e.ClickCount == 2)
+        {
+            string? id = HitTestUserItem(ScreenToModel(e.GetPosition(this)), 6f / _zoom);
+            var candidates = _scene.Dimensions.Where(d => id != null && d.Id == id).Take(2).ToList();
+            if (candidates.Count == 1)
+            {
+                _selection.Clear();
+                _selectedItems.Clear();
+                _selectedItems.Add(candidates[0].Id);
+                _sk.InvalidateVisual();
+                DimensionTextEditRequested?.Invoke(candidates[0]);
+                e.Handled = true;
+                return;
+            }
+        }
 
         if (e.ChangedButton == MouseButton.Right && _tool == CanvasTool.Leader && _leaderPoints.Count >= 2)
         {

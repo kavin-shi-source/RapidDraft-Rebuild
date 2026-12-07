@@ -99,7 +99,7 @@ public sealed class DimensionGeometry
         // TextPosition is the center in every renderer. Reserve half a text height
         // plus clearance; for short spans also clear the extension-line ends.
         float textOffset = g.TextSize * 0.8f;
-        g.Text = item.UserText ?? (g.Value.ToString("0", CultureInfo.InvariantCulture)
+        g.Text = ResolveText(item, g.Value.ToString("0", CultureInfo.InvariantCulture)
                                    + (style.ShowUnit ? " mm" : ""));
         float estimatedWidth = g.Text.Length * g.TextSize;
         if (len < estimatedWidth + 2f * g.TextSize)
@@ -130,7 +130,7 @@ public sealed class DimensionGeometry
         g.ArrowSize = item.TextSize * 0.7f;
         float r = Circle3.Distance(item.First, item.Second);
         g.Value = r;
-        g.Text = item.UserText ?? ("R" + r.ToString("0", CultureInfo.InvariantCulture)
+        g.Text = ResolveText(item, "R" + r.ToString("0", CultureInfo.InvariantCulture)
                                    + (style.ShowUnit ? " mm" : ""));
 
         PointF dir = Normalize(new PointF(item.Second.X - item.First.X, item.Second.Y - item.First.Y));
@@ -159,7 +159,7 @@ public sealed class DimensionGeometry
         g.ArrowSize = item.TextSize * 0.7f;
         float r = Circle3.Distance(item.First, item.Second);
         g.Value = 2f * r;
-        g.Text = item.UserText ?? ("⌀" + (2f * r).ToString("0", CultureInfo.InvariantCulture)
+        g.Text = ResolveText(item, "⌀" + (2f * r).ToString("0", CultureInfo.InvariantCulture)
                                    + (style.ShowUnit ? " mm" : ""));
 
         PointF dir = Normalize(new PointF(item.Second.X - item.First.X, item.Second.Y - item.First.Y));
@@ -191,7 +191,7 @@ public sealed class DimensionGeometry
         float rad = AngleMath.Between(item.First, item.Second, item.Third);
         float deg = AngleMath.ToDegrees(rad);
         g.Value = deg;
-        g.Text = item.UserText ?? (deg.ToString("0", CultureInfo.InvariantCulture) + "°");
+        g.Text = ResolveText(item, deg.ToString("0", CultureInfo.InvariantCulture) + "°");
 
         float radius = item.AngularPlacement is PointF placement
             ? Circle3.Distance(item.First, placement) : item.TextSize * 0.5f;
@@ -241,7 +241,7 @@ public sealed class DimensionGeometry
             float sweep = Circle3.SweepThrough(a0, a2, a1);
             float len = radius * Math.Abs(sweep);
             g.Value = len;
-            g.Text = item.UserText ?? ("⌒" + len.ToString("0", CultureInfo.InvariantCulture)
+            g.Text = ResolveText(item, "⌒" + len.ToString("0", CultureInfo.InvariantCulture)
                                        + (style.ShowUnit ? " mm" : ""));
 
             g.Lines.Add((center, item.First));
@@ -267,6 +267,9 @@ public sealed class DimensionGeometry
         g.Arrows.Add(FilledArrow(start, new PointF(-a.Y * sign, a.X * sign), size));
         g.Arrows.Add(FilledArrow(end, new PointF(b.Y * sign, -b.X * sign), size));
     }
+
+    private static string ResolveText(DimensionItem item, string measured) =>
+        string.IsNullOrWhiteSpace(item.UserText) ? measured : item.UserText.Replace("<>", measured, StringComparison.Ordinal);
 
     private static PointF Normalize(PointF v)
     {

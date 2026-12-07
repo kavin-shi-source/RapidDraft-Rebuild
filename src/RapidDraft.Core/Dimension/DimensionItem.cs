@@ -25,7 +25,7 @@ public sealed class DimensionItem
     /// <summary>Optional angular dimension placement; null preserves legacy project behavior.</summary>
     public PointF? AngularPlacement { get; set; }
 
-    /// <summary>可选文字覆盖；null 时显示实测值。</summary>
+    /// <summary>可选文字覆盖；null 时显示实测值，&lt;&gt; 代表自动测量文字。</summary>
     public string? UserText { get; set; }
 
     public float TextSize { get; set; } = 140f;
