@@ -146,6 +146,15 @@ public partial class MainWindow : Window
         }
     }
 
+    public bool HasDocument=>_document!=null;
+    public void SetImportStatus(string message)=>StatusText.Text=message;
+    public void AppendProjection(ContourDocument doc)
+    {
+        int count=Canvas.AppendProjection(RenderModel.From(doc));
+        Canvas.FitToView();
+        StatusText.Text=$"已追加 {count} 条独立投影轮廓（原图及标注保留）。";
+    }
+
     /// <summary>直接载入文档对象（供 --mesh 等非 JSON 入口使用）。</summary>
     public void LoadDocument(ContourDocument doc, string name)
     {

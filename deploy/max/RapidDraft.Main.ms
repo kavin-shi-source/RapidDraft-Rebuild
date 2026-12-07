@@ -16,7 +16,7 @@ fn dumpRawMesh = (
     if objs.count == 0 do ( return undefined )
     local activeViewType = viewport.getType()
     local scriptDir = (getDir #scripts) + "\\RapidDraft\\"
-    local meshPath = scriptDir + "rapiddraft-mesh.txt"
+    local meshPath = (getDir #temp) + "\\rdmesh-" + ((dotNetClass "System.Guid").NewGuid()).ToString() + ".txt"
     local oneMm = units.decodeValue "1mm"
     if oneMm <= 0 do ( return undefined )
     local f = createFile meshPath

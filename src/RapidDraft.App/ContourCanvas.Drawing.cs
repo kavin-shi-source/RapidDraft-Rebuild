@@ -47,6 +47,26 @@ public partial class ContourCanvas
         _ => true
     };
 
+    public int AppendProjection(RenderModel model)
+    {
+        if(model.Polylines.Count==0)return 0;
+        float gap=Math.Max(500f,Math.Max(_bounds.Width,model.Bounds.Width)*0.05f);
+        float dx=(_model?.Polylines.Count??0)>0?_bounds.Right+gap-model.Bounds.Left:0;
+        float dy=(_model?.Polylines.Count??0)>0?_bounds.Top-model.Bounds.Top:0;
+        string batch="追加-"+Guid.NewGuid().ToString("N")[..8];
+        var paths=model.Polylines.Select(p=>DrawingPathEditor.Translated(p,dx,dy)).ToList();
+        if(paths.Any(p=>p==null))return 0;
+        PushUndo();
+        foreach(var candidate in paths)
+        {
+            var p=candidate!;
+            string objectId=batch+":"+p.ObjectId;
+            var copy=DrawingPathEditor.Copy(_scene,p,null);
+            copy.ObjectId=objectId;copy.View=batch+" · "+p.View;
+        }
+        RefreshGeometry();return paths.Count;
+    }
+
     public bool CopyGeometryToClipboard()
     {
         var paths = SelectedPaths();

@@ -12,7 +12,6 @@ public static class HiddenLineProjection
     private const double Weld = 0.001;          // model millimetres
     private const double DepthEpsilon = 0.001; // coplanar faces do not occlude
     private const double ParameterEpsilon = 1e-10;
-    private const double CreaseCos = 0.8660254037844386; // 30 degrees between planes
 
     private readonly record struct P(double X, double Y, double Z)
     {
@@ -87,17 +86,21 @@ public static class HiddenLineProjection
         }
     }
 
-    public static List<RenderPolyline> Project(IReadOnlyList<RawMeshObject> objects, string view, bool includeHidden = false)
+    public static List<RenderPolyline> Project(IReadOnlyList<RawMeshObject> objects, string view, bool includeHidden = false,double creaseAngleDegrees=30,CancellationToken cancellationToken=default)
     {
+        if(!double.IsFinite(creaseAngleDegrees)||creaseAngleDegrees<0||creaseAngleDegrees>90)throw new ArgumentOutOfRangeException(nameof(creaseAngleDegrees));
+        double creaseCos=Math.Cos(creaseAngleDegrees*Math.PI/180);
         var triangles = new List<Triangle>();
         var candidates = new List<Segment>();
-        foreach (RawMeshObject obj in objects) CollectObject(obj, view, triangles, candidates);
+        foreach (RawMeshObject obj in objects)
+        { cancellationToken.ThrowIfCancellationRequested();CollectObject(obj, view, triangles, candidates,creaseCos,cancellationToken); }
         var index = triangles.Count > 0 ? new Node(triangles.ToArray()) : null;
         var segments = new List<Segment>();
         var nearby = new List<Triangle>();
         var intervals = new List<Interval>();
         foreach (Segment edge in candidates)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             nearby.Clear(); intervals.Clear();
             index?.Collect(Box.Of(edge.A, edge.B), Math.Min(edge.A.Z, edge.B.Z), nearby);
             foreach (Triangle face in nearby)
@@ -136,7 +139,7 @@ public static class HiddenLineProjection
             .SelectMany(group => Chain(group.ToList(), view)).ToList();
     }
 
-    private static void CollectObject(RawMeshObject obj, string view, List<Triangle> triangles, List<Segment> edges)
+    private static void CollectObject(RawMeshObject obj, string view, List<Triangle> triangles, List<Segment> edges,double creaseCos,CancellationToken cancellationToken)
     {
         var vertices = new List<P>();
         var weld = new Dictionary<Key3, int>();
@@ -144,6 +147,7 @@ public static class HiddenLineProjection
         int[] remap = Enumerable.Repeat(-1, obj.Vertices.Count).ToArray();
         for (int i = 0; i < obj.Vertices.Count; i++)
         {
+            if((i&4095)==0)cancellationToken.ThrowIfCancellationRequested();
             var v = obj.Vertices[i];
             if (v.Length < 3 || !float.IsFinite(v[0]) || !float.IsFinite(v[1]) || !float.IsFinite(v[2])) continue;
             var projected = OrthographicViews.Project(view, v[0], v[1], v[2]);
@@ -157,6 +161,7 @@ public static class HiddenLineProjection
         }
         foreach (var face in obj.Faces)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (face.Length < 3 || face.Take(3).Any(i => i < 0 || i >= remap.Length || remap[i] < 0)) continue;
             int a = remap[face[0]], b = remap[face[1]], c = remap[face[2]];
             if (a == b || b == c || c == a) continue;
@@ -179,7 +184,7 @@ public static class HiddenLineProjection
                 double dot = a.X * b.X + a.Y * b.Y + a.Z * b.Z;
                 if (Math.Abs(dot) < 1 - 1e-9)
                 {
-                    feature = Math.Abs(dot) < CreaseCos ||
+                    feature = Math.Abs(dot) < creaseCos ||
                         (a.Z > 1e-9 && b.Z <= 1e-9) || (b.Z > 1e-9 && a.Z <= 1e-9) ||
                         (a.Z < -1e-9 && b.Z >= -1e-9) || (b.Z < -1e-9 && a.Z >= -1e-9);
                 }

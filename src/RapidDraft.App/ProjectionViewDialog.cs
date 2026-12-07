@@ -9,7 +9,11 @@ internal sealed class ProjectionViewDialog : Window
 {
     public IReadOnlyList<string> SelectedViews { get; private set; } = Array.Empty<string>();
 
-    public ProjectionViewDialog(string? activeView)
+    public bool IncludeHidden{get;private set;}
+    public double CreaseAngle{get;private set;}=30;
+    public bool Append{get;private set;}
+
+    public ProjectionViewDialog(string? activeView,bool hasDocument=false)
     {
         Title = "选择施工图视图";
         FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei");
@@ -45,6 +49,9 @@ internal sealed class ProjectionViewDialog : Window
         AddPreset("标准三视图", OrthographicViews.Default);
         AddPreset("全部六视图", OrthographicViews.Standard);
         panel.Children.Add(presets);
+        var angle=DimensionDialogFields.Number(panel,"特征边夹角阈值（0～90°，默认30°）","30");
+        var hidden=new CheckBox{Content="显示遮挡线（虚线）",Margin=new Thickness(0,6,0,0)};panel.Children.Add(hidden);
+        var append=new CheckBox{Content="追加为独立视图（排在当前图纸右侧）",IsEnabled=hasDocument,Margin=new Thickness(0,6,0,6)};panel.Children.Add(append);
         panel.Children.Add(new TextBlock
         {
             Text = "视图按世界坐标正交投影，毫米尺寸不变。重新生成会按现有流程提示替换旧图纸；已保存工程不会自动镜像。",
@@ -58,6 +65,9 @@ internal sealed class ProjectionViewDialog : Window
                 MessageBox.Show(this, "请至少选择一个视图。", Title);
                 return false;
             }
+            if(!DimensionDialogFields.TryNumber(angle.Text,out float value)||value<0||value>90)
+            {MessageBox.Show(this,"请输入0～90°的夹角。",Title);return false;}
+            IncludeHidden=hidden.IsChecked==true;CreaseAngle=value;Append=append.IsChecked==true;
             SelectedViews = selected;
             return true;
         });

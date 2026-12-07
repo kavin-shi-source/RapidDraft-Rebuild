@@ -23,14 +23,14 @@ public static class SilhouetteExtractor
     public static ContourDocument BuildDocument(IReadOnlyList<RawMeshObject> objects, bool includeHidden = false) =>
         BuildDocument(objects, OrthographicViews.Default, includeHidden);
 
-    public static ContourDocument BuildDocument(IReadOnlyList<RawMeshObject> objects, IReadOnlyList<string> views, bool includeHidden = false)
+    public static ContourDocument BuildDocument(IReadOnlyList<RawMeshObject> objects, IReadOnlyList<string> views, bool includeHidden = false,double creaseAngleDegrees=30,CancellationToken cancellationToken=default)
     {
         if (views.Count == 0 || views.Any(v => !OrthographicViews.Standard.Contains(v)))
             throw new ArgumentException("请选择至少一个有效的标准正交视图。", nameof(views));
         var doc = new ContourDocument { Source = "3ds Max", Unit = "mm" };
         foreach (string view in OrthographicViews.Standard.Where(views.Contains))
         {
-            foreach (RenderPolyline polyline in HiddenLineProjection.Project(objects, view, includeHidden))
+            foreach (RenderPolyline polyline in HiddenLineProjection.Project(objects, view, includeHidden,creaseAngleDegrees,cancellationToken))
             {
                 doc.Polylines.Add(new ContourPolyline
                 {
