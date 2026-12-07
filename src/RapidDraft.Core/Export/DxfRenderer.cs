@@ -4,6 +4,7 @@ using System.Text;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Hatch;
+using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.Core.Export;
 
@@ -171,7 +172,7 @@ public static class DxfRenderer
             Entity("TEXT", "AcDbText"); Point(10, pos); G(40, height);
             G(1, text.Replace('\r', ' ').Replace('\n', ' '));
             G(50, rotation); G(7, "STANDARD"); G(72, 1); Point(11, pos);
-            G(100, "AcDbText"); G(73, 2);
+            G(73, 2);
         }
         public void Rectangle(RectangleF b, float width) => Polyline(new[]
         {
