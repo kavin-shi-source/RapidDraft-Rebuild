@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using RapidDraft.Bridge;
+using RapidDraft.Core.Corel;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
@@ -310,6 +311,48 @@ public partial class MainWindow : Window
         MessageBox.Show($"发现 {issues.Count} 个问题：\n\n{text}", "几何检查",
             MessageBoxButton.OK, MessageBoxImage.Warning);
         StatusText.Text = $"几何检查：发现 {issues.Count} 个问题。";
+    }
+
+    private async void SendCorelButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document == null)
+        {
+            StatusText.Text = "没有内容，无法发送。";
+            return;
+        }
+        var installations = CorelDrawDiscovery.FindInstalled();
+        if (installations.Count == 0)
+        {
+            StatusText.Text = "未检测到 CorelDRAW（需安装并注册 COM）。";
+            return;
+        }
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "发送到 CorelDRAW",
+            Filter = "CorelDRAW 文档 (*.cdr)|*.cdr",
+            FileName = "drawing"
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        string svg = Path.Combine(Path.GetTempPath(), "RapidDraft_" + Guid.NewGuid().ToString("N") + ".svg");
+        try
+        {
+            var dto = ExportSceneDto.From(RenderModel.From(_document), Canvas.Scene, _dimensionStyle, _layers);
+            File.WriteAllText(svg, SvgRenderer.Render(dto));
+            await CorelDrawAutomation.SendAsync(svg, dialog.FileName, installations[0], closeAfterSend: true);
+            StatusText.Text = $"已发送到 {installations[0].DisplayName}：{dialog.FileName}";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "发送失败：" + ex.Message;
+        }
+        finally
+        {
+            if (File.Exists(svg)) File.Delete(svg);
+        }
     }
 
     private async void AppendButton_Click(object sender, RoutedEventArgs e)

@@ -1,0 +1,87 @@
+using System.Runtime.InteropServices;
+
+namespace RapidDraft.Core.Corel;
+
+public sealed record CorelDrawResult(string OutputPath, bool ClosedApplication);
+
+/// <summary>
+/// 发送 SVG 到 CorelDRAW 并另存为 CDR（简化版，用 dynamic 免去 VGCore 互操作依赖）。
+/// ⚠ 未经 CorelDRAW 实测：Import 走自动识别（按 .svg 扩展名），未做原生形状拟合/图层解锁。
+/// </summary>
+public static class CorelDrawAutomation
+{
+    public static Task<CorelDrawResult> SendAsync(string svgPath, string outputPath, CorelDrawInstallation installation, bool closeAfterSend)
+    {
+        var tcs = new TaskCompletionSource<CorelDrawResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                tcs.SetResult(Send(svgPath, outputPath, installation, closeAfterSend));
+            }
+            catch (Exception ex)
+            {
+                tcs.SetException(ex);
+            }
+        });
+        thread.IsBackground = true;
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return tcs.Task;
+    }
+
+    private static CorelDrawResult Send(string svgPath, string outputPath, CorelDrawInstallation installation, bool closeAfterSend)
+    {
+        Type type = Type.GetTypeFromProgID(installation.ProgId, throwOnError: false)
+            ?? throw new InvalidOperationException($"无法创建 {installation.ProgId}，请确认该版本 CorelDRAW 已正确注册 COM。");
+        string? dir = Path.GetDirectoryName(outputPath);
+        if (!string.IsNullOrWhiteSpace(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        object? appObject = null;
+        bool started = false;
+        try
+        {
+            try
+            {
+                Guid clsid = type.GUID;
+                GetActiveObject(ref clsid, IntPtr.Zero, out appObject);
+            }
+            catch
+            {
+                appObject = Activator.CreateInstance(type);
+                started = true;
+            }
+
+            dynamic app = appObject!;
+            app.Visible = true;
+            dynamic doc = app.CreateDocument();
+            doc.Unit = 3; // 毫米
+            doc.ActiveLayer.Import(svgPath);
+
+            dynamic saveOptions = app.CreateStructSaveAsOptions();
+            saveOptions.Version = CorelFileFormat.ForInstallation(installation).Version;
+            saveOptions.Overwrite = true;
+            doc.SaveAs(outputPath, saveOptions);
+
+            if (closeAfterSend)
+            {
+                doc.Close();
+                app.Quit();
+            }
+            return new CorelDrawResult(outputPath, started && closeAfterSend);
+        }
+        finally
+        {
+            if (appObject != null)
+            {
+                Marshal.FinalReleaseComObject(appObject);
+            }
+        }
+    }
+
+    [DllImport("oleaut32.dll", PreserveSig = false)]
+    private static extern void GetActiveObject(ref Guid rclsid, nint reserved, [MarshalAs(UnmanagedType.Interface)] out object value);
+}
