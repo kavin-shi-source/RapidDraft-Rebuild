@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -23,6 +24,7 @@ public partial class MainWindow : Window
     private DimensionStyle _dimensionStyle = new();
     private IReadOnlyList<ExportLayerInfo> _layers = LayerLibrary.Defaults();
     private BridgeClient? _bridge;
+    private PointF? _numericLast;
 
     public MainWindow()
     {
@@ -122,6 +124,26 @@ public partial class MainWindow : Window
             MessageBox.Show("加载失败：" + ex.Message, "RapidDraft",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             StatusText.Text = "加载失败";
+        }
+    }
+
+    private void CommandInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+        {
+            return;
+        }
+        string text = CommandInput.Text;
+        CommandInput.Clear();
+        if (NumericInput.TryParsePoint(text, _numericLast ?? new PointF(0, 0), out PointF point))
+        {
+            _numericLast = point;
+            Canvas.SubmitModelPoint(point);
+            StatusText.Text = $"已输入点：({point.X:0.##}, {point.Y:0.##})";
+        }
+        else
+        {
+            StatusText.Text = "无效坐标输入（支持 x,y / @dx,dy / len<角度）。";
         }
     }
 

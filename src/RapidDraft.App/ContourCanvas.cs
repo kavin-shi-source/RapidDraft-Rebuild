@@ -175,6 +175,31 @@ public class ContourCanvas : Grid
         => _tool is CanvasTool.Dimension or CanvasTool.Radius or CanvasTool.Diameter
             or CanvasTool.Angle or CanvasTool.ArcLength;
 
+    /// <summary>注入一个模型坐标点（用于数值输入命令栏，绕过屏幕↔模型转换）。</summary>
+    public void SubmitModelPoint(DrawingPoint model)
+    {
+        if (IsDimensionTool())
+        {
+            HandleDimensionClick(model);
+        }
+        else if (_tool == CanvasTool.ContinuousDimension)
+        {
+            HandleContinuousClick(model);
+        }
+        else if (_tool == CanvasTool.Text)
+        {
+            HandleTextClick(model);
+        }
+        else if (_tool == CanvasTool.Leader)
+        {
+            HandleLeaderClick(model);
+        }
+        else if (_tool == CanvasTool.Hatch)
+        {
+            HandleHatchClick(model);
+        }
+    }
+
     public void SetModel(RenderModel model)
     {
         _model = model;
@@ -529,9 +554,8 @@ public class ContourCanvas : Grid
         }
     }
 
-    private void HandleHatchClick(System.Windows.Point screen)
+    private void HandleHatchClick(DrawingPoint model)
     {
-        DrawingPoint model = ScreenToModel(screen);
         if (_model == null)
         {
             return;
@@ -736,27 +760,27 @@ public class ContourCanvas : Grid
 
         if (IsDimensionTool())
         {
-            HandleDimensionClick(e.GetPosition(this));
+            HandleDimensionClick(SnapOrRaw(e.GetPosition(this)));
             return;
         }
         if (_tool == CanvasTool.ContinuousDimension)
         {
-            HandleContinuousClick(e.GetPosition(this));
+            HandleContinuousClick(SnapOrRaw(e.GetPosition(this)));
             return;
         }
         if (_tool == CanvasTool.Text)
         {
-            HandleTextClick(e.GetPosition(this));
+            HandleTextClick(SnapOrRaw(e.GetPosition(this)));
             return;
         }
         if (_tool == CanvasTool.Leader)
         {
-            HandleLeaderClick(e.GetPosition(this));
+            HandleLeaderClick(SnapOrRaw(e.GetPosition(this)));
             return;
         }
         if (_tool == CanvasTool.Hatch)
         {
-            HandleHatchClick(e.GetPosition(this));
+            HandleHatchClick(ScreenToModel(e.GetPosition(this)));
             return;
         }
 
@@ -766,9 +790,8 @@ public class ContourCanvas : Grid
         CaptureMouse();
     }
 
-    private void HandleDimensionClick(System.Windows.Point screen)
+    private void HandleDimensionClick(DrawingPoint model)
     {
-        DrawingPoint model = SnapOrRaw(screen);
         _dimPoints.Add(model);
         int required = _dimKind is "Radius" or "Diameter" ? 2 : 3;
         if (_dimPoints.Count >= required)
@@ -803,9 +826,8 @@ public class ContourCanvas : Grid
         _sk.InvalidateVisual();
     }
 
-    private void HandleContinuousClick(System.Windows.Point screen)
+    private void HandleContinuousClick(DrawingPoint model)
     {
-        DrawingPoint model = SnapOrRaw(screen);
         if (_contLast == null)
         {
             _contLast = model;
@@ -833,9 +855,8 @@ public class ContourCanvas : Grid
         _sk.InvalidateVisual();
     }
 
-    private void HandleTextClick(System.Windows.Point screen)
+    private void HandleTextClick(DrawingPoint model)
     {
-        DrawingPoint model = SnapOrRaw(screen);
         var dialog = new TextInputDialog("输入文字") { Owner = Window.GetWindow(this) };
         if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Value))
         {
@@ -851,9 +872,8 @@ public class ContourCanvas : Grid
         }
     }
 
-    private void HandleLeaderClick(System.Windows.Point screen)
+    private void HandleLeaderClick(DrawingPoint model)
     {
-        DrawingPoint model = SnapOrRaw(screen);
         if (_leaderStart == null)
         {
             _leaderStart = model;

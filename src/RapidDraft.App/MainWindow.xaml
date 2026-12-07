@@ -48,6 +48,10 @@
             <StatusBarItem>
                 <TextBlock x:Name="StatusText" Text="就绪"/>
             </StatusBarItem>
+            <StatusBarItem HorizontalAlignment="Right">
+                <TextBox x:Name="CommandInput" Width="220" VerticalContentAlignment="Center"
+                         ToolTip="数值输入：x,y / @dx,dy / len&lt;角度" KeyDown="CommandInput_KeyDown"/>
+            </StatusBarItem>
         </StatusBar>
     </Grid>
 </Window>
