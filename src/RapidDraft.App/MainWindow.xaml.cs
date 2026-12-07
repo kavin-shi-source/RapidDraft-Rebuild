@@ -31,6 +31,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Canvas.SetAppearance(AppConfiguration.ReadJson<AppearanceSettings>("appearance.json"));
         _dimensionStyle = AppConfiguration.ReadJson<DimensionStyle>("dimension-style.json");
+        if (!DimensionStyle.IsValidTextSize(_dimensionStyle.DefaultTextSize)) _dimensionStyle.DefaultTextSize = 140f;
         Canvas.SetDimensionStyle(_dimensionStyle);
         _layers = LayerLibrary.Load();
         LayerCombo.ItemsSource = _layers;
@@ -305,6 +306,25 @@ public partial class MainWindow : Window
         }
     }
 
+    private void DimensionTextSize_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new DimensionTextSizeDialog(_dimensionStyle.DefaultTextSize) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        if (dialog.Scope == 0)
+        {
+            _dimensionStyle.DefaultTextSize = dialog.TextSize;
+            Canvas.SetDimensionStyle(_dimensionStyle);
+            try { AppConfiguration.WriteJson("dimension-style.json", _dimensionStyle); }
+            catch (Exception ex) { MessageBox.Show("字号已应用到本次运行，但保存设置失败：" + ex.Message); }
+            StatusText.Text = $"新建标注默认字高：{dialog.TextSize:g} mm";
+        }
+        else
+        {
+            int count = Canvas.ResizeDimensions(dialog.TextSize, selectedOnly: dialog.Scope == 1);
+            StatusText.Text = count > 0 ? $"已调整 {count} 条标注的字高。" : "没有需要调整的标注。";
+        }
+    }
+
     private void AutoDimButton_Click(object sender, RoutedEventArgs e)
     {
         if (_document == null)
@@ -312,8 +332,10 @@ public partial class MainWindow : Window
             StatusText.Text = "没有内容，无法自动标注。";
             return;
         }
-        Canvas.AutoDimensionContent();
-        StatusText.Text = "已生成自动标注链。";
+        var dialog = new AutoDimensionDialog(_dimensionStyle.DefaultTextSize, Canvas.SelectedIds.Count > 0) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        int count = Canvas.AutoDimensionContent(dialog.Options, dialog.SelectedOnly);
+        StatusText.Text = count > 0 ? $"已生成 {count} 条自动标注（替换旧自动标注）。" : "没有符合条件的尺寸，保留原有标注。";
     }
 
     private void GeometryCheckButton_Click(object sender, RoutedEventArgs e)

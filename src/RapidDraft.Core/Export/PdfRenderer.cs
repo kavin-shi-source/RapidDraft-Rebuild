@@ -220,7 +220,8 @@ public static class PdfRenderer
         canvas.Translate(x, y);
         canvas.RotateDegrees(deg);
         canvas.Scale(1f, -1f);
-        canvas.DrawText(value, 0f, size * 0.35f, SKTextAlign.Center, font, text);
+        var metrics = font.Metrics;
+        canvas.DrawText(value, 0f, -(metrics.Ascent + metrics.Descent) / 2f, SKTextAlign.Center, font, text);
         canvas.Restore();
     }
 

@@ -11,4 +11,9 @@ public sealed class DimensionStyle
     public float OriginOffset { get; set; } = 70f;
 
     public bool ShowUnit { get; set; } = true;
+
+    /// <summary>Default model-space text height for newly created dimensions (mm).</summary>
+    public float DefaultTextSize { get; set; } = 140f;
+
+    public static bool IsValidTextSize(float size) => float.IsFinite(size) && size >= 1f && size <= 100000f;
 }

@@ -96,12 +96,17 @@ public sealed class DimensionGeometry
         float midX = (g.Start.X + g.End.X) / 2f;
         float midY = (g.Start.Y + g.End.Y) / 2f;
         g.TextSize = item.TextSize;
-        float textOffset = g.TextSize * 0.29f; // ≈ 40 * (Size/140)，文字沿法向偏移、远离放置点
+        // TextPosition is the center in every renderer. Reserve half a text height
+        // plus clearance; for short spans also clear the extension-line ends.
+        float textOffset = g.TextSize * 0.8f;
+        g.Text = item.UserText ?? (g.Value.ToString("0", CultureInfo.InvariantCulture)
+                                   + (style.ShowUnit ? " mm" : ""));
+        float estimatedWidth = g.Text.Length * g.TextSize;
+        if (len < estimatedWidth + 2f * g.TextSize)
+            textOffset += Math.Max(0f, style.ExtensionBeyond);
         g.TextPosition = new PointF(midX + g.Normal.X * sign * textOffset, midY + g.Normal.Y * sign * textOffset);
         g.TextRotation = NormalizeTextAngle(MathF.Atan2(g.Dir.Y, g.Dir.X));
         g.ArrowSize = Math.Min(item.TextSize * 0.7f, len * 0.45f);
-        g.Text = item.UserText ?? (g.Value.ToString("0", CultureInfo.InvariantCulture)
-                                   + (style.ShowUnit ? " mm" : ""));
 
         g.Lines.Add((g.Ext1Start, g.Ext1End));
         g.Lines.Add((g.Ext2Start, g.Ext2End));

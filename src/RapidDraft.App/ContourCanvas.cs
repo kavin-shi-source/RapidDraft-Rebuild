@@ -171,6 +171,17 @@ public class ContourCanvas : Grid
         _sk.InvalidateVisual();
     }
 
+    public int ResizeDimensions(float size, bool selectedOnly)
+    {
+        if (!DimensionStyle.IsValidTextSize(size)) throw new ArgumentOutOfRangeException(nameof(size));
+        var targets = _scene.Dimensions.Where(d => (!selectedOnly || _selectedItems.Contains(d.Id)) && d.TextSize != size).ToList();
+        if (targets.Count == 0) return 0;
+        PushUndo();
+        foreach (var dimension in targets) dimension.TextSize = size;
+        _sk.InvalidateVisual();
+        return targets.Count;
+    }
+
     public void SetSnapEnabled(bool enabled)
     {
         _snapEnabled = enabled;
@@ -308,7 +319,7 @@ public class ContourCanvas : Grid
     /// <summary>把文档里的投影标注加入画布（Max 侧提供时）。</summary>
     public void AddProjectionDimensions(ContourDocument document)
     {
-        var dims = ProjectionDimensions.ToDimensions(document);
+        var dims = ProjectionDimensions.ToDimensions(document, _dimensionStyle.DefaultTextSize);
         if (dims.Count == 0)
         {
             return;
@@ -755,17 +766,16 @@ public class ContourCanvas : Grid
     }
 
     /// <summary>对当前内容所有轮廓生成自动标注链（顶部水平 + 右侧垂直）。</summary>
-    public void AutoDimensionContent()
+    public int AutoDimensionContent(AutoDimensionOptions options, bool selectedOnly)
     {
-        if (_model == null || _model.Polylines.Count == 0)
-        {
-            return;
-        }
-        var dims = _model.Polylines.Where(p => !p.HiddenLine && p.Points.Count >= 2)
+        if (_model == null || _model.Polylines.Count == 0) return 0;
+        if (selectedOnly && _selection.Count == 0) return 0;
+        var dims = _model.Polylines.Where(p => !p.HiddenLine && p.Points.Count >= 2 && (!selectedOnly || _selection.Contains(p.ObjectId)))
             .GroupBy(p => p.View)
             .SelectMany(view => AutoDimension.Generate(view.GroupBy(p => p.ObjectId)
-                .Select(obj => PolyBounds(obj.SelectMany(p => p.Points).ToList())).ToList(), new AutoDimensionOptions()))
+                .Select(obj => PolyBounds(obj.SelectMany(p => p.Points).ToList())).ToList(), options))
             .ToList();
+        if (dims.Count == 0) return 0;
         PushUndo();
         _scene.Dimensions.RemoveAll(d => d.Id.StartsWith("auto-", StringComparison.Ordinal));
         foreach (DimensionItem d in dims)
@@ -773,6 +783,7 @@ public class ContourCanvas : Grid
             _scene.Dimensions.Add(d);
         }
         _sk.InvalidateVisual();
+        return dims.Count;
     }
 
     /// <summary>在内容包围盒外加边距添加一个图框。</summary>
@@ -852,7 +863,8 @@ public class ContourCanvas : Grid
         canvas.Translate(x, y);
         canvas.RotateDegrees(deg);
         canvas.Scale(1f, -1f);
-        canvas.DrawText(value, 0f, size * 0.35f, SKTextAlign.Center, font, paint);
+        var metrics = font.Metrics;
+        canvas.DrawText(value, 0f, -(metrics.Ascent + metrics.Descent) / 2f, SKTextAlign.Center, font, paint);
         canvas.Restore();
     }
 
@@ -972,14 +984,14 @@ public class ContourCanvas : Grid
         CaptureMouse();
     }
 
-    private static DimensionItem NewLinear(DrawingPoint a, DrawingPoint b, DrawingPoint placement, string kind) =>
-        new DimensionItem { First = a, Second = b, LinePosition = placement, Kind = kind, TextSize = DefaultTextSize };
+    private DimensionItem NewLinear(DrawingPoint a, DrawingPoint b, DrawingPoint placement, string kind) =>
+        new DimensionItem { First = a, Second = b, LinePosition = placement, Kind = kind, TextSize = _dimensionStyle.DefaultTextSize };
 
     private DimensionItem? BuildDimension(IReadOnlyList<DrawingPoint> points)
     {
         int required = _dimKind switch { "Radius" or "Diameter" => 2, "Angle" => 4, _ => 3 };
         if (points.Count != required) return null;
-        var item = new DimensionItem { Kind = _dimKind, First = points[0], Second = points[1], TextSize = DefaultTextSize };
+        var item = new DimensionItem { Kind = _dimKind, First = points[0], Second = points[1], TextSize = _dimensionStyle.DefaultTextSize };
         if (IsLinearDimension()) item.LinePosition = points[2];
         else if (_dimKind is "Angle" or "ArcLength")
         {
