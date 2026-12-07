@@ -1,12 +1,35 @@
+using System.IO;
+using System.Text.Json;
 using System.Windows;
+using RapidDraft.Core.Document;
+using RapidDraft.Core.Export;
+using RapidDraft.Core.Rendering;
 
 namespace RapidDraft.App;
 
 public partial class App : Application
 {
+    private static readonly JsonSerializerOptions Json = new JsonSerializerOptions();
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // 无头导出：RapidDraft.App --export <json路径> <输出目录>
+        if (e.Args.Length >= 3 && e.Args[0] == "--export")
+        {
+            try
+            {
+                RunHeadlessExport(e.Args[1], e.Args[2]);
+                Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(Path.Combine(e.Args[2], "error.txt"), ex.ToString());
+                Shutdown(1);
+            }
+            return;
+        }
 
         var window = new MainWindow();
         MainWindow = window;
@@ -17,5 +40,18 @@ public partial class App : Application
         {
             window.LoadFile(e.Args[0]);
         }
+    }
+
+    private static void RunHeadlessExport(string jsonPath, string outDir)
+    {
+        var doc = JsonSerializer.Deserialize<ContourDocument>(File.ReadAllText(jsonPath), Json)
+            ?? throw new InvalidDataException("文档内容为空。");
+        var dto = ExportSceneDto.From(RenderModel.From(doc));
+
+        Directory.CreateDirectory(outDir);
+        string baseName = Path.GetFileNameWithoutExtension(jsonPath);
+        ExportService.Export(dto, "svg", Path.Combine(outDir, baseName + ".svg"));
+        ExportService.Export(dto, "pdf", Path.Combine(outDir, baseName + ".pdf"));
+        ExportService.Export(dto, "dxf", Path.Combine(outDir, baseName + ".dxf"));
     }
 }
