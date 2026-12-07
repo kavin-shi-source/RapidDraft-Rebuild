@@ -41,6 +41,7 @@ public partial class MainWindow : Window
         PreviewKeyDown += Window_PreviewKeyDown;
         Canvas.DimensionTextEditRequested += EditDimensionText;
         Canvas.DimensionLayoutStatus += message => StatusText.Text = message;
+        Canvas.DrawingStatus += message => StatusText.Text = message;
         AvoidOverlapToggle.IsChecked = _dimensionStyle.AvoidTextOverlap;
     }
 
@@ -78,15 +79,23 @@ public partial class MainWindow : Window
             return;
         }
         if (Keyboard.FocusedElement is TextBoxBase) return;
+        if (e.Key == Key.F8) { OrthoToggle.IsChecked = !Canvas.OrthoEnabled; Canvas.SetOrtho(OrthoToggle.IsChecked == true); e.Handled = true; return; }
+        if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
+        { StatusText.Text = Canvas.CopyGeometryToClipboard() ? "已复制选中轮廓到内部剪贴板。" : "请先选中轮廓。"; e.Handled = true; return; }
+        if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control)
+        { StartDrawingTool(CanvasTool.PastePaths); e.Handled = true; return; }
+        if (e.Key == Key.Enter && Canvas.FinishDrawingPolyline(false)) { e.Handled = true; return; }
         if (e.Key == Key.Z && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             Canvas.Undo();
+            SetTool(CanvasTool.Select);
             e.Handled = true;
             return;
         }
         if (e.Key == Key.Y && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             Canvas.Redo();
+            SetTool(CanvasTool.Select);
             e.Handled = true;
             return;
         }
@@ -156,6 +165,7 @@ public partial class MainWindow : Window
         }
         string text = CommandInput.Text;
         CommandInput.Clear();
+        if (string.IsNullOrWhiteSpace(text) && Canvas.FinishDrawingPolyline(false)) { e.Handled = true; return; }
         if (NumericInput.TryParsePoint(text, Canvas.CommandOrigin, out PointF point))
         {
             Canvas.SubmitModelPoint(point);
@@ -166,6 +176,23 @@ public partial class MainWindow : Window
             StatusText.Text = "无效坐标输入（支持 x,y / @dx,dy / len<角度）。";
         }
     }
+
+    private void NewDrawing_Click(object sender, RoutedEventArgs e) => LoadDocument(new ContourDocument { Unit = "mm", Source = "手工绘图" }, "空白图纸");
+
+    private void DrawingTool_Click(object sender, RoutedEventArgs e) => StartDrawingTool(Enum.Parse<CanvasTool>((string)((Button)sender).Tag));
+
+    private void StartDrawingTool(CanvasTool tool)
+    {
+        if (!Canvas.CanStartDrawingTool(tool)) { StatusText.Text = "请先选中轮廓或复制轮廓。"; return; }
+        if (_document == null) LoadDocument(new ContourDocument { Unit = "mm", Source = "手工绘图" }, "空白图纸");
+        SetTool(tool);
+        Canvas.Focus();
+    }
+
+    private void OrthoToggle_Click(object sender, RoutedEventArgs e) => Canvas.SetOrtho(OrthoToggle.IsChecked == true);
+    private void ClosePolyline_Click(object sender, RoutedEventArgs e) => Canvas.FinishDrawingPolyline(true);
+    private void CopyClipboard_Click(object sender, RoutedEventArgs e) => StatusText.Text = Canvas.CopyGeometryToClipboard() ? "已复制轮廓。" : "请先选择轮廓。";
+    private void DeleteGeometry_Click(object sender, RoutedEventArgs e) { Canvas.DeleteSelected(); StatusText.Text = "已删除选中内容；请复核关联标注及填充。"; }
 
     private void FitButton_Click(object sender, RoutedEventArgs e) => Canvas.FitToView();
 
@@ -202,6 +229,14 @@ public partial class MainWindow : Window
         Canvas.SetTool(tool);
         StatusText.Text = tool switch
         {
+            CanvasTool.DrawLine => "直线：选择起点、终点。",
+            CanvasTool.DrawPolyline => "多段线：依次选点，右键或 Enter 完成，闭合折线按钮闭合。",
+            CanvasTool.DrawRectangle => "矩形：选择两个对角点。",
+            CanvasTool.DrawCircle => "圆（折线近似）：选择圆心、半径点。",
+            CanvasTool.DrawEllipse => "椭圆（折线近似）：选择中心、轴向外接矩形角点。",
+            CanvasTool.MovePaths => "移动：指定基点及目标点。",
+            CanvasTool.CopyPaths => "复制：指定基点及目标点。",
+            CanvasTool.PastePaths => "粘贴：点击放置位置。",
             CanvasTool.Dimension => "标注：点两个测量点，再点一次放置尺寸线。",
             CanvasTool.HorizontalDimension => "水平标注：选择两个测量点，再放置尺寸线。",
             CanvasTool.VerticalDimension => "垂直标注：选择两个测量点，再放置尺寸线。",
@@ -396,8 +431,7 @@ public partial class MainWindow : Window
             StatusText.Text = "没有内容，无法检查。";
             return;
         }
-        var model = RenderModel.From(_document);
-        var issues = GeometryChecker.Inspect(model.Polylines);
+        var issues = GeometryChecker.Inspect(Canvas.EffectiveModel.Polylines);
         if (issues.Count == 0)
         {
             StatusText.Text = "几何检查：未发现问题。";
@@ -475,10 +509,9 @@ public partial class MainWindow : Window
             string json = await _bridge.RequestAsync("APPEND");
             var doc = JsonSerializer.Deserialize<ContourDocument>(json, Json)
                 ?? throw new InvalidDataException("返回内容为空。");
-            _document = doc;
-            Canvas.SetModel(RenderModel.From(doc));
-            Canvas.FitToView();
-            StatusText.Text = "已从 3ds Max 追加当前选择。";
+            // Bridge currently returns a complete projection, not a stable incremental delta.
+            // Use the normal replacement confirmation so path IDs cannot retarget old edits.
+            LoadDocument(doc, "3ds Max 桥返回的图纸");
         }
         catch (Exception ex)
         {

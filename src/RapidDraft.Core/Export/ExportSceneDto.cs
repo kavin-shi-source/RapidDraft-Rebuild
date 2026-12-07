@@ -95,6 +95,7 @@ public sealed class ExportSceneDto
         DimensionStyle? dimensionStyle = null,
         IReadOnlyList<ExportLayerInfo>? layers = null)
     {
+        model = model.WithEdits(scene);
         var dto = new ExportSceneDto { Bounds = model.Bounds };
         foreach (ColorPlanTriangle t in model.ColorPlans)
         {
@@ -150,8 +151,9 @@ public sealed class ExportSceneDto
         CanvasScene? scene,
         IReadOnlyList<ExportLayerInfo>? layers)
     {
-        if (scene != null && layers != null && rp.ObjectId.Length > 0 &&
-            scene.LayerAssignments.TryGetValue(rp.ObjectId, out string? layerId))
+        if (scene != null && layers != null &&
+            (scene.LayerAssignments.TryGetValue(rp.PathId, out string? layerId) ||
+             scene.LayerAssignments.TryGetValue(rp.ObjectId, out layerId)))
         {
             foreach (ExportLayerInfo l in layers)
             {

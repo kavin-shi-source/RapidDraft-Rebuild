@@ -12,7 +12,7 @@
         </Grid.RowDefinitions>
 
         <ToolBarTray Grid.Row="0">
-            <ToolBar>
+            <ToolBar Band="0">
                 <ToggleButton x:Name="SelectTool" Content="选择" Padding="8,2" IsChecked="True" Tag="Select" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="DimensionTool" Content="对齐标注" Padding="8,2" Tag="Dimension" Click="ToolButton_Click"/>
                 <ToggleButton x:Name="HorizontalTool" Content="水平" Padding="8,2" Tag="HorizontalDimension" Click="ToolButton_Click"/>
@@ -51,6 +51,23 @@
                 <Separator/>
                 <ComboBox x:Name="AlignCombo" Width="90" VerticalAlignment="Center"/>
                 <Button x:Name="AlignButton" Content="对齐" Padding="8,2" Click="AlignButton_Click"/>
+            </ToolBar>
+            <ToolBar Band="1">
+                <Button Content="新建空白图" Click="NewDrawing_Click"/>
+                <Separator/>
+                <Button Content="直线" Tag="DrawLine" Click="DrawingTool_Click"/>
+                <Button Content="多段线" Tag="DrawPolyline" Click="DrawingTool_Click"/>
+                <Button Content="闭合折线" Click="ClosePolyline_Click"/>
+                <Button Content="矩形" Tag="DrawRectangle" Click="DrawingTool_Click"/>
+                <Button Content="圆（近似）" Tag="DrawCircle" Click="DrawingTool_Click"/>
+                <Button Content="椭圆（近似）" Tag="DrawEllipse" Click="DrawingTool_Click"/>
+                <Separator/>
+                <Button Content="删除" Click="DeleteGeometry_Click"/>
+                <Button Content="移动" Tag="MovePaths" Click="DrawingTool_Click"/>
+                <Button Content="复制" Tag="CopyPaths" Click="DrawingTool_Click"/>
+                <Button Content="复制到剪贴板" Click="CopyClipboard_Click"/>
+                <Button Content="粘贴" Tag="PastePaths" Click="DrawingTool_Click"/>
+                <ToggleButton x:Name="OrthoToggle" Content="正交 F8" Click="OrthoToggle_Click"/>
             </ToolBar>
         </ToolBarTray>
 

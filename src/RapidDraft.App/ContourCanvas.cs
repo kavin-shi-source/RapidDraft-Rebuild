@@ -20,6 +20,14 @@ namespace RapidDraft.App;
 public enum CanvasTool
 {
     Select,
+    DrawLine,
+    DrawPolyline,
+    DrawRectangle,
+    DrawCircle,
+    DrawEllipse,
+    MovePaths,
+    CopyPaths,
+    PastePaths,
     Dimension,
     HorizontalDimension,
     VerticalDimension,
@@ -39,7 +47,7 @@ public enum CanvasTool
 /// 渲染导入轮廓 + 用户标注（尺寸），支持选择/标注两种工具、缩放/平移/适配视图、点选/框选、网格。
 /// 坐标系：模型 Y 轴向上（CAD 约定），屏幕 Y 向下，视口矩阵做 Y 翻转。
 /// </summary>
-public class ContourCanvas : Grid
+public partial class ContourCanvas : Grid
 {
     private const float DefaultTextSize = 140f;
 
@@ -49,6 +57,7 @@ public class ContourCanvas : Grid
 
     private readonly SKElement _sk;
     private RenderModel? _model;
+    private RenderModel? _sourceModel;
     private readonly List<SKPath> _paths = new();
     private readonly List<bool> _hidden = new();
     private readonly List<bool> _closed = new();
@@ -126,7 +135,9 @@ public class ContourCanvas : Grid
         }
         _redo.Push(_scene);
         _scene = _undo.Pop();
-        SetTool(_tool);
+        _selection.Clear(); _selectedItems.Clear();
+        RefreshGeometry();
+        SetTool(CanvasTool.Select);
         _sk.InvalidateVisual();
     }
 
@@ -138,7 +149,9 @@ public class ContourCanvas : Grid
         }
         _undo.Push(_scene);
         _scene = _redo.Pop();
-        SetTool(_tool);
+        _selection.Clear(); _selectedItems.Clear();
+        RefreshGeometry();
+        SetTool(CanvasTool.Select);
         _sk.InvalidateVisual();
     }
 
@@ -299,6 +312,7 @@ public class ContourCanvas : Grid
             _ => "Aligned"
         };
         _dimPoints.Clear();
+        _drawingPoints.Clear();
         _leaderPoints.Clear();
         _contLast = null;
         _contSecond = null;
@@ -325,13 +339,18 @@ public class ContourCanvas : Grid
         CanvasTool.ContinuousDimension => _contSecond ?? _contLast,
         CanvasTool.Leader => _leaderPoints.Count > 0 ? _leaderPoints[^1] : null,
         CanvasTool.DetailView => _detailCenter,
+        _ when IsDrawingTool() => _drawingPoints.Count > 0 ? _drawingPoints[^1] : null,
         _ => IsDimensionTool() && _dimPoints.Count > 0 ? _dimPoints[^1] : null
     };
 
     /// <summary>注入一个模型坐标点（用于数值输入命令栏，绕过屏幕↔模型转换）。</summary>
     public void SubmitModelPoint(DrawingPoint model)
     {
-        if (IsDimensionTool())
+        if (IsDrawingTool())
+        {
+            HandleDrawingPoint(model);
+        }
+        else if (IsDimensionTool())
         {
             HandleDimensionClick(model);
         }
@@ -387,11 +406,9 @@ public class ContourCanvas : Grid
 
     public void SetModel(RenderModel model)
     {
-        _model = model;
-        _bounds = model.Bounds;
+        _sourceModel = model;
         _selection.Clear();
-        RebuildPaths();
-        _sk.InvalidateVisual();
+        RefreshGeometry();
     }
 
     /// <summary>替换整个用户标注场景（用于打开工程），并清空撤销历史。</summary>
@@ -428,8 +445,12 @@ public class ContourCanvas : Grid
 
     public void FitToView()
     {
-        if (_bounds.IsEmpty || _bounds.Width <= 0 || _bounds.Height <= 0)
+        if (_model == null || (_model.Polylines.Count == 0 && _model.ColorPlans.Count == 0))
         {
+            _zoom = 0.1f;
+            _panX = (float)ActualWidth / 2f;
+            _panY = (float)ActualHeight / 2f;
+            _sk.InvalidateVisual();
             return;
         }
         float viewW = (float)ActualWidth;
@@ -438,8 +459,8 @@ public class ContourCanvas : Grid
         {
             return;
         }
-        float zx = viewW / _bounds.Width;
-        float zy = viewH / _bounds.Height;
+        float zx = viewW / Math.Max(1f, _bounds.Width);
+        float zy = viewH / Math.Max(1f, _bounds.Height);
         _zoom = Math.Min(zx, zy) * 0.9f;
         float cx = _bounds.Left + _bounds.Width / 2f;
         float cy = _bounds.Top + _bounds.Height / 2f;
@@ -474,6 +495,7 @@ public class ContourCanvas : Grid
         DrawGrid(canvas);
         DrawColorPlans(canvas);
         DrawPaths(canvas);
+        DrawDrawingPreview(canvas);
         DrawDimensions(canvas);
         DrawDimensionPreview(canvas);
         DrawTexts(canvas);
@@ -540,7 +562,7 @@ public class ContourCanvas : Grid
             _paths.Add(path);
             _hidden.Add(rp.HiddenLine);
             _closed.Add(rp.Closed);
-            _ids.Add(rp.ObjectId);
+            _ids.Add(rp.PathId);
         }
     }
 
@@ -868,7 +890,7 @@ public class ContourCanvas : Grid
         LastUnresolvedDimensions = 0;
         if (_model == null || _model.Polylines.Count == 0) return 0;
         if (selectedOnly && _selection.Count == 0) return 0;
-        var dims = _model.Polylines.Where(p => !p.HiddenLine && p.Points.Count >= 2 && (!selectedOnly || _selection.Contains(p.ObjectId)))
+        var dims = _model.Polylines.Where(p => !p.HiddenLine && p.Points.Count >= 2 && (!selectedOnly || _selection.Contains(p.PathId)))
             .GroupBy(p => p.View)
             .SelectMany(view => AutoDimension.Generate(view.GroupBy(p => p.ObjectId)
                 .Select(obj => PolyBounds(obj.SelectMany(p => p.Points).ToList())).ToList(), options))
@@ -1045,6 +1067,11 @@ public class ContourCanvas : Grid
             }
         }
 
+        if (e.ChangedButton == MouseButton.Right && _tool == CanvasTool.DrawPolyline)
+        {
+            FinishDrawingPolyline(false);
+            return;
+        }
         if (e.ChangedButton == MouseButton.Right && _tool == CanvasTool.Leader && _leaderPoints.Count >= 2)
         {
             FinishLeader();
@@ -1069,6 +1096,11 @@ public class ContourCanvas : Grid
             return;
         }
 
+        if (IsDrawingTool())
+        {
+            HandleDrawingPoint(ResolvePointer(e.GetPosition(this)));
+            return;
+        }
         if (IsDimensionTool())
         {
             HandleDimensionClick(ResolvePointer(e.GetPosition(this)));
@@ -1324,7 +1356,7 @@ public class ContourCanvas : Grid
         }
     }
 
-    private bool UsesPointerSnap() => IsDimensionTool() ||
+    private bool UsesPointerSnap() => IsDrawingTool() || IsDimensionTool() ||
         _tool is CanvasTool.ContinuousDimension or CanvasTool.Text or CanvasTool.Leader;
 
     private DrawingPoint ResolvePointer(System.Windows.Point screen)
@@ -1334,7 +1366,10 @@ public class ContourCanvas : Grid
         bool placement = IsPlacementStage();
         _snap = _snapEnabled && !placement && _model != null
             ? SnapEngine.Find(_model.Polylines, raw, 8f / _zoom, CommandOrigin) : null;
-        return _snap?.Point ?? raw;
+        if (_snap.HasValue) return _snap.Value.Point;
+        if (IsDrawingTool() && CommandOrigin is DrawingPoint origin && (_orthoEnabled || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)))
+            return Orthogonal(origin, raw);
+        return raw;
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
@@ -1359,7 +1394,7 @@ public class ContourCanvas : Grid
         string? itemId = HitTestUserItem(m, threshold);
         if (itemId != null)
         {
-            _selection.Clear();
+            if (!additive) _selection.Clear();
             if (!_selectedItems.Add(itemId))
             {
                 _selectedItems.Remove(itemId);
@@ -1508,11 +1543,9 @@ public class ContourCanvas : Grid
 
     public void DeleteSelected()
     {
-        if (_selectedItems.Count == 0)
-        {
-            return;
-        }
+        if (_selectedItems.Count == 0 && _selection.Count == 0) return;
         PushUndo();
+        foreach (var path in SelectedPaths()) DrawingPathEditor.Delete(_scene, path);
         _scene.Dimensions.RemoveAll(d => _selectedItems.Contains(d.Id));
         _scene.Texts.RemoveAll(t => _selectedItems.Contains(t.Id));
         _scene.Leaders.RemoveAll(l => _selectedItems.Contains(l.Id));
@@ -1520,7 +1553,8 @@ public class ContourCanvas : Grid
         _scene.Frames.RemoveAll(f => _selectedItems.Contains(f.Id));
         _scene.DetailViews.RemoveAll(dv => _selectedItems.Contains(dv.Id));
         _selectedItems.Clear();
-        _sk.InvalidateVisual();
+        _selection.Clear();
+        RefreshGeometry();
     }
 
     private static float DistanceToRectEdges(DrawingRect r, DrawingPoint p)
@@ -1546,16 +1580,19 @@ public class ContourCanvas : Grid
         if (!additive)
         {
             _selection.Clear();
+            _selectedItems.Clear();
         }
+        bool crossing = b.X < a.X;
         if (_model != null)
         {
             for (int i = 0; i < _model.Polylines.Count; i++)
             {
                 DrawingRect bbox = PolyBounds(_model.Polylines[i].Points);
-                if (bbox.Left <= maxX && bbox.Right >= minX && bbox.Top <= maxY && bbox.Bottom >= minY)
-                {
-                    _selection.Add(_model.Polylines[i].ObjectId);
-                }
+                var path = _model.Polylines[i];
+                var window = DrawingRect.FromLTRB(minX, minY, maxX, maxY);
+                if (crossing ? PathIntersects(path, window) :
+                    bbox.Left >= minX && bbox.Right <= maxX && bbox.Top >= minY && bbox.Bottom <= maxY)
+                    _selection.Add(path.PathId);
             }
         }
     }
