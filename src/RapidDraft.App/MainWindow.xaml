@@ -32,6 +32,7 @@
                 <Button x:Name="FrameButton" Content="图框" Padding="8,2" Click="FrameButton_Click"/>
                 <Button x:Name="AutoDimButton" Content="自动标注" Padding="8,2" Click="AutoDimButton_Click"/>
                 <Button x:Name="GeometryCheckButton" Content="几何检查" Padding="8,2" Click="GeometryCheckButton_Click"/>
+                <Button x:Name="AlignFeetButton" Content="排齐脚点" Padding="8,2" Click="AlignFeetButton_Click"/>
                 <Button x:Name="SendCorelButton" Content="发 CorelDRAW" Padding="8,2" Click="SendCorelButton_Click"/>
                 <Button x:Name="AppendButton" Content="追加选择" Padding="8,2" Click="AppendButton_Click"/>
                 <Separator/>

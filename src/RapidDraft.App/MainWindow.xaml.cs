@@ -316,6 +316,18 @@ public partial class MainWindow : Window
         StatusText.Text = $"几何检查：发现 {issues.Count} 个问题。";
     }
 
+    private void AlignFeetButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (Canvas.BeginDimensionFeetAlignment())
+        {
+            StatusText.Text = "排齐脚点：点击基准点（水平尺寸对齐到该点的 Y，垂直对齐到 X）。";
+        }
+        else
+        {
+            StatusText.Text = "请先选择线性尺寸。";
+        }
+    }
+
     private async void SendCorelButton_Click(object sender, RoutedEventArgs e)
     {
         if (_document == null)

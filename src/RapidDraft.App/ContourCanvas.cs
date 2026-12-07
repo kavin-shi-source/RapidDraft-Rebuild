@@ -77,6 +77,7 @@ public class ContourCanvas : Grid
     private DrawingPoint? _contLast;
     private DrawingPoint? _detailCenter;
     private float _detailRadius;
+    private bool _alignFeetMode;
 
     private bool _panning;
     private System.Windows.Point _lastMouse;
@@ -174,6 +175,7 @@ public class ContourCanvas : Grid
         _contLast = null;
         _detailCenter = null;
         _detailRadius = 0f;
+        _alignFeetMode = false;
         _sk.InvalidateVisual();
     }
 
@@ -208,6 +210,34 @@ public class ContourCanvas : Grid
         {
             HandleDetailViewClick(model);
         }
+    }
+
+    /// <summary>开始排齐脚点（需选中线性尺寸），返回是否进入模式。</summary>
+    public bool BeginDimensionFeetAlignment()
+    {
+        bool any = _scene.Dimensions.Any(d => _selectedItems.Contains(d.Id) && DimensionFeetAlignment.CanAlign(d));
+        if (!any)
+        {
+            return false;
+        }
+        _alignFeetMode = true;
+        _sk.InvalidateVisual();
+        return true;
+    }
+
+    private void CommitDimensionFeet(DrawingPoint baseline)
+    {
+        PushUndo();
+        for (int i = 0; i < _scene.Dimensions.Count; i++)
+        {
+            DimensionItem d = _scene.Dimensions[i];
+            if (_selectedItems.Contains(d.Id) && DimensionFeetAlignment.CanAlign(d))
+            {
+                _scene.Dimensions[i] = DimensionFeetAlignment.Align(d, baseline);
+            }
+        }
+        _alignFeetMode = false;
+        _sk.InvalidateVisual();
     }
 
     public void SetModel(RenderModel model)
@@ -844,6 +874,12 @@ public class ContourCanvas : Grid
 
         if (e.ChangedButton != MouseButton.Left)
         {
+            return;
+        }
+
+        if (_alignFeetMode)
+        {
+            CommitDimensionFeet(ScreenToModel(e.GetPosition(this)));
             return;
         }
 
