@@ -40,16 +40,15 @@ dotnet run --project src/RapidDraft.Installer
 - 图框：外框 + 标题栏 + 自动加图框
 - 图层：`export-layers.json` 读取 + 选中轮廓分配（线宽/虚线/淡显/层名）
 - 交互：撤销/重做、快捷键、选中/删除、对齐（8 种）、数值输入（`x,y`/`@dx,dy`/极坐标）、工程保存/打开（`.rdproj`）
-- 导出：SVG / PDF（SkiaSharp）/ DXF（R2010）/ DWG（DXF→accoreconsole）
+- 导出：SVG / PDF（SkiaSharp）/ DXF（R2010）/ DWG（DXF→accoreconsole）/ CorelDRAW（发现 + COM 发送，简化版）
 - 桥接：命名管道（协议/客户端/服务端/PipeHost）+ Max 侧脚本（`.ms`/`.mcr`）
-- 安装器：3ds Max 检测（注册表/卸载项/常用目录）+ 路径映射 + 文件安装
+- 安装器：3ds Max 检测（注册表/卸载项/常用目录）+ 路径映射 + 文件安装 + 卸载/注册表
 
 **待补（需外部环境/软件）**：
 
-- CorelDRAW COM 发送（依赖本机 CorelDRAW）
-- Max 侧 mesh 剪影提取（当前为包围盒 v1，需在 3ds Max 中迭代）
-- 安装器 payload 打包（发布 App 产物）+ 卸载/注册表项
-- 投影标注 / 排齐脚点 / 局部详图 / 多点引线（低频高级功能）
+- Max 侧 mesh 剪影（已写 v2，需在 3ds Max 中实测）
+- CorelDRAW COM（已写简化版，需本机 CorelDRAW 实测）
+- 投影标注 / 排齐脚点 / 局部详图 / 多点引线 / 彩色平面（低频高级功能）
 
 ## 关键设计决策
 
