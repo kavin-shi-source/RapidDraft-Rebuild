@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using RapidDraft.Core.Annotation;
 using RapidDraft.Core.Dimension;
+using RapidDraft.Core.Document;
 using RapidDraft.Core.Geometry;
 using RapidDraft.Core.Hatch;
 using RapidDraft.Core.Rendering;
@@ -215,6 +216,21 @@ public class ContourCanvas : Grid
         _scene = scene;
         _undo.Clear();
         _redo.Clear();
+        _sk.InvalidateVisual();
+    }
+
+    /// <summary>把文档里的投影标注加入画布（Max 侧提供时）。</summary>
+    public void AddProjectionDimensions(ContourDocument document)
+    {
+        var dims = ProjectionDimensions.ToDimensions(document);
+        if (dims.Count == 0)
+        {
+            return;
+        }
+        foreach (DimensionItem d in dims)
+        {
+            _scene.Dimensions.Add(d);
+        }
         _sk.InvalidateVisual();
     }
 

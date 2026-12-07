@@ -117,6 +117,7 @@ public partial class MainWindow : Window
             _document = doc;
             var model = RenderModel.From(doc);
             Canvas.SetModel(model);
+            Canvas.AddProjectionDimensions(doc);
             Canvas.FitToView();
             StatusText.Text = $"已加载：{Path.GetFileName(path)}（{model.Polylines.Count} 条轮廓）";
         }
