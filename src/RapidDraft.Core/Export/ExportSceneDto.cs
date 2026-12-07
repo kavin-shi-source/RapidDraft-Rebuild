@@ -31,19 +31,24 @@ public sealed class ExportSceneDto
 
     public RectangleF Bounds { get; set; }
 
-    public static ExportSceneDto From(RenderModel model, CanvasScene? scene = null, DimensionStyle? dimensionStyle = null)
+    public static ExportSceneDto From(
+        RenderModel model,
+        CanvasScene? scene = null,
+        DimensionStyle? dimensionStyle = null,
+        IReadOnlyList<ExportLayerInfo>? layers = null)
     {
         var dto = new ExportSceneDto { Bounds = model.Bounds };
         foreach (RenderPolyline rp in model.Polylines)
         {
+            ExportLayerInfo? layer = ResolveLayer(rp, scene, layers);
             dto.Polylines.Add(new ExportPolylineDto
             {
                 Points = rp.Points,
                 Closed = rp.Closed,
-                CadLayer = DefaultLayer,
-                Width = rp.HiddenLine ? DefaultWidth * HiddenLineWidthFactor : DefaultWidth,
-                Dashed = rp.HiddenLine,
-                Fade = FullFade
+                CadLayer = layer?.Name ?? DefaultLayer,
+                Width = layer != null ? layer.WidthScale : (rp.HiddenLine ? DefaultWidth * HiddenLineWidthFactor : DefaultWidth),
+                Dashed = layer != null ? layer.Dashed : rp.HiddenLine,
+                Fade = layer?.Fade ?? FullFade
             });
         }
 
@@ -72,5 +77,24 @@ public sealed class ExportSceneDto
             }
         }
         return dto;
+    }
+
+    private static ExportLayerInfo? ResolveLayer(
+        RenderPolyline rp,
+        CanvasScene? scene,
+        IReadOnlyList<ExportLayerInfo>? layers)
+    {
+        if (scene != null && layers != null && rp.ObjectId.Length > 0 &&
+            scene.LayerAssignments.TryGetValue(rp.ObjectId, out string? layerId))
+        {
+            foreach (ExportLayerInfo l in layers)
+            {
+                if (string.Equals(l.Id, layerId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return l;
+                }
+            }
+        }
+        return null;
     }
 }

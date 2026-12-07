@@ -24,6 +24,10 @@
                 <Separator/>
                 <Button x:Name="ExportButton" Content="导出…" Padding="8,2" Click="ExportButton_Click"/>
                 <Button x:Name="FrameButton" Content="图框" Padding="8,2" Click="FrameButton_Click"/>
+                <Separator/>
+                <TextBlock Text="图层" VerticalAlignment="Center" Margin="4,0"/>
+                <ComboBox x:Name="LayerCombo" Width="80" VerticalAlignment="Center"/>
+                <Button x:Name="AssignLayerButton" Content="分配到选中" Padding="8,2" Click="AssignLayerButton_Click"/>
             </ToolBar>
         </ToolBarTray>
 

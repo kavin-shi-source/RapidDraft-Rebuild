@@ -15,4 +15,7 @@ public sealed class CanvasScene
     public List<HatchItem> Hatches { get; } = new List<HatchItem>();
 
     public List<FrameItem> Frames { get; } = new List<FrameItem>();
+
+    /// <summary>轮廓 objectId → 导出图层 Id。</summary>
+    public Dictionary<string, string> LayerAssignments { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }

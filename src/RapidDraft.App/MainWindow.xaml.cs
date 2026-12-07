@@ -17,6 +17,7 @@ public partial class MainWindow : Window
 
     private ContourDocument? _document;
     private DimensionStyle _dimensionStyle = new();
+    private IReadOnlyList<ExportLayerInfo> _layers = LayerLibrary.Defaults();
 
     public MainWindow()
     {
@@ -24,6 +25,10 @@ public partial class MainWindow : Window
         Canvas.SetAppearance(AppConfiguration.ReadJson<AppearanceSettings>("appearance.json"));
         _dimensionStyle = AppConfiguration.ReadJson<DimensionStyle>("dimension-style.json");
         Canvas.SetDimensionStyle(_dimensionStyle);
+        _layers = LayerLibrary.Load();
+        LayerCombo.ItemsSource = _layers;
+        LayerCombo.DisplayMemberPath = "Name";
+        LayerCombo.SelectedIndex = 0;
     }
 
     /// <summary>载入场景 JSON；失败弹窗提示并开空画布，不崩溃。</summary>
@@ -96,6 +101,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private void AssignLayerButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (LayerCombo.SelectedItem is ExportLayerInfo layer)
+        {
+            Canvas.AssignLayerToSelection(layer.Id);
+            StatusText.Text = $"已把选中轮廓分配到图层「{layer.Name}」。";
+        }
+    }
+
     private void ExportButton_Click(object sender, RoutedEventArgs e)
     {
         if (_document == null)
@@ -118,7 +132,7 @@ public partial class MainWindow : Window
         try
         {
             var model = RenderModel.From(_document);
-            var dto = ExportSceneDto.From(model, Canvas.Scene, _dimensionStyle);
+            var dto = ExportSceneDto.From(model, Canvas.Scene, _dimensionStyle, _layers);
             string format = Path.GetExtension(dialog.FileName).TrimStart('.').ToLowerInvariant();
             ExportService.Export(dto, format, dialog.FileName);
             StatusText.Text = $"已导出：{dialog.FileName}";

@@ -72,6 +72,17 @@ public class ContourCanvas : Grid
 
     public CanvasScene Scene => _scene;
 
+    public IReadOnlyCollection<string> SelectedIds => _selection;
+
+    /// <summary>把当前选中轮廓分配到指定导出图层。</summary>
+    public void AssignLayerToSelection(string layerId)
+    {
+        foreach (string id in _selection)
+        {
+            _scene.LayerAssignments[id] = layerId;
+        }
+    }
+
     public ContourCanvas()
     {
         Background = new SolidColorBrush(Color.FromRgb(27, 27, 30));

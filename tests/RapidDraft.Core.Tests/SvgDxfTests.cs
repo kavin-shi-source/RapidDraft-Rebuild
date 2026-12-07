@@ -144,4 +144,29 @@ public class SvgDxfTests
         Assert.Equal(4000f, tb.Right, 1);
         Assert.Equal(3000f, tb.Bottom, 1);
     }
+
+    [Fact]
+    public void LayerAssignment_AffectsExport()
+    {
+        var doc = new ContourDocument
+        {
+            Polylines =
+            {
+                new ContourPolyline
+                {
+                    ObjectId = "obj-1",
+                    View = "顶视图",
+                    Closed = true,
+                    Points = { new float[] { 0, 0 }, new float[] { 100, 0 }, new float[] { 100, 100 }, new float[] { 0, 100 } }
+                }
+            }
+        };
+        var scene = new CanvasScene();
+        scene.LayerAssignments["obj-1"] = "thick";
+        var dto = ExportSceneDto.From(RenderModel.From(doc), scene, layers: LayerLibrary.Defaults());
+
+        var p = Assert.Single(dto.Polylines);
+        Assert.Equal("粗线", p.CadLayer);
+        Assert.Equal(0.5f, p.Width, 3);
+    }
 }
