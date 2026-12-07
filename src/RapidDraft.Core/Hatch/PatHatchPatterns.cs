@@ -62,15 +62,21 @@ public static class PatHatchPatterns
     /// <summary>解析 PAT 文本为图案列表。容错 0x1A、注释、GBK/UTF-8/UTF-16。</summary>
     public static IReadOnlyList<PatPattern> Parse(string text)
     {
-        text = text.Replace("\u001a", "");
+        text = text.Replace("\u001a", "").TrimStart('\ufeff'); // 剥 0x1A 与 UTF-8 BOM
         var patterns = new List<PatPattern>();
         PatPattern? current = null;
         int totalLines = 0;
 
         foreach (string raw in text.Split('\n'))
         {
-            string line = raw.TrimEnd('\r').Trim();
-            if (line.Length == 0 || line.StartsWith(';'))
+            string line = raw.TrimEnd('\r');
+            int semi = line.IndexOf(';'); // 剥行内注释
+            if (semi >= 0)
+            {
+                line = line.Substring(0, semi);
+            }
+            line = line.Trim();
+            if (line.Length == 0)
             {
                 continue;
             }

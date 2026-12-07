@@ -33,7 +33,7 @@ public class RadialDimensionTests
 
         Assert.True(Close(100, g.Value));
         Assert.Equal("R100 mm", g.Text);
-        Assert.Single(g.Lines);
+        Assert.Equal(3, g.Lines.Count); // 半径线 + 圆心十字(2)
         Assert.Single(g.Arrows);
         Assert.Single(g.Texts);
     }
@@ -46,7 +46,7 @@ public class RadialDimensionTests
 
         Assert.True(Close(100, g.Value));
         Assert.StartsWith("⌀", g.Text);
-        Assert.Single(g.Lines);
+        Assert.Equal(3, g.Lines.Count); // 直径线 + 圆心十字(2)
         Assert.Equal(2, g.Arrows.Count);
     }
 

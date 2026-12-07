@@ -143,7 +143,7 @@ public partial class MainWindow : Window
         }
         string text = CommandInput.Text;
         CommandInput.Clear();
-        if (NumericInput.TryParsePoint(text, _numericLast ?? new PointF(0, 0), out PointF point))
+        if (NumericInput.TryParsePoint(text, _numericLast, out PointF point))
         {
             _numericLast = point;
             Canvas.SubmitModelPoint(point);

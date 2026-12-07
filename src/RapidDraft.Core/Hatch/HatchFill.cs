@@ -149,7 +149,12 @@ public static class HatchFill
             float dashLen = Math.Abs(dashes[idx]) * scale;
             if (dashLen <= 1e-9f)
             {
-                // 0 长度虚线（点）——本阶段跳过，避免死循环
+                // 0 长度虚线（点）：画成极短线段保留点，前进一小步避免死循环
+                if (drawing)
+                {
+                    float dotEnd = Math.Min(cur + 0.02f * scale, t1);
+                    result.Add(new HatchSegment(At(o, dir, cur), At(o, dir, dotEnd)));
+                }
                 cur += 1e-4f;
                 continue;
             }

@@ -33,11 +33,11 @@ public sealed class DimensionGeometry
     public PointF Dir { get; private set; }
     public PointF Normal { get; private set; }
 
-    /// <summary>实心箭头多边形（tip 为尖端，dir 指向测量长度方向）。</summary>
+    /// <summary>实心箭头多边形（tip 为尖端，dir 为「张开方向」：底边在 tip + dir*size，尖端指向 -dir）。</summary>
     public static List<PointF> FilledArrow(PointF tip, PointF dir, float size)
     {
         float w = size * 0.4f;
-        var basePoint = new PointF(tip.X - dir.X * size, tip.Y - dir.Y * size);
+        var basePoint = new PointF(tip.X + dir.X * size, tip.Y + dir.Y * size);
         return new List<PointF>
         {
             tip,
@@ -85,8 +85,11 @@ public sealed class DimensionGeometry
         g.Ext2Start = new PointF(item.Second.X + g.Normal.X * origin, item.Second.Y + g.Normal.Y * origin);
         g.Ext2End = new PointF(g.End.X + g.Normal.X * beyond, g.End.Y + g.Normal.Y * beyond);
 
-        g.TextPosition = new PointF((g.Start.X + g.End.X) / 2f, (g.Start.Y + g.End.Y) / 2f);
-        g.TextRotation = MathF.Atan2(g.Dir.Y, g.Dir.X);
+        float midX = (g.Start.X + g.End.X) / 2f;
+        float midY = (g.Start.Y + g.End.Y) / 2f;
+        float textOffset = g.TextSize * 0.29f; // ≈ 40 * (Size/140)，文字沿法向偏移、远离放置点
+        g.TextPosition = new PointF(midX + g.Normal.X * sign * textOffset, midY + g.Normal.Y * sign * textOffset);
+        g.TextRotation = NormalizeTextAngle(MathF.Atan2(g.Dir.Y, g.Dir.X));
         g.TextSize = item.TextSize;
         g.ArrowSize = item.TextSize * 0.7f;
         g.Text = item.UserText ?? (g.Value.ToString("0", CultureInfo.InvariantCulture)
@@ -94,7 +97,11 @@ public sealed class DimensionGeometry
 
         g.Lines.Add((g.Ext1Start, g.Ext1End));
         g.Lines.Add((g.Ext2Start, g.Ext2End));
-        g.Lines.Add((g.Start, g.End));
+        // 尺寸线两端各退一个箭头长（对齐原版 DimensionLineStart）
+        float arrowLen = g.ArrowSize;
+        var lineStart = new PointF(g.Start.X + g.Dir.X * arrowLen, g.Start.Y + g.Dir.Y * arrowLen);
+        var lineEnd = new PointF(g.End.X - g.Dir.X * arrowLen, g.End.Y - g.Dir.Y * arrowLen);
+        g.Lines.Add((lineStart, lineEnd));
         g.Arrows.Add(FilledArrow(g.Start, g.Dir, g.ArrowSize));
         g.Arrows.Add(FilledArrow(g.End, new PointF(-g.Dir.X, -g.Dir.Y), g.ArrowSize));
         g.Texts.Add((g.TextPosition, g.TextRotation, g.Text));
@@ -114,12 +121,18 @@ public sealed class DimensionGeometry
                                    + (style.ShowUnit ? " mm" : ""));
 
         PointF dir = Normalize(new PointF(item.Second.X - item.First.X, item.Second.Y - item.First.Y));
-        PointF textPoint = new PointF(item.Second.X + dir.X * item.TextSize * 1.2f, item.Second.Y + dir.Y * item.TextSize * 1.2f);
+
+        // 圆心十字（±35*scale，对齐原版）
+        float cross = g.TextSize * 0.25f;
+        g.Lines.Add((new PointF(item.First.X - cross, item.First.Y), new PointF(item.First.X + cross, item.First.Y)));
+        g.Lines.Add((new PointF(item.First.X, item.First.Y - cross), new PointF(item.First.X, item.First.Y + cross)));
 
         g.Lines.Add((item.First, item.Second));
         g.Arrows.Add(FilledArrow(item.Second, new PointF(-dir.X, -dir.Y), g.ArrowSize));
+
+        var textPoint = new PointF(item.Second.X + dir.X * g.TextSize * 0.4f, item.Second.Y + dir.Y * g.TextSize * 0.4f);
         g.TextPosition = textPoint;
-        g.TextRotation = MathF.Atan2(dir.Y, dir.X);
+        g.TextRotation = NormalizeTextAngle(MathF.Atan2(dir.Y, dir.X));
         g.Texts.Add((textPoint, g.TextRotation, g.Text));
         return g;
     }
@@ -139,14 +152,18 @@ public sealed class DimensionGeometry
         PointF dir = Normalize(new PointF(item.Second.X - item.First.X, item.Second.Y - item.First.Y));
         var opposite = new PointF(item.First.X - dir.X * r, item.First.Y - dir.Y * r);
 
+        // 圆心十字（±35*scale）
+        float cross = g.TextSize * 0.25f;
+        g.Lines.Add((new PointF(item.First.X - cross, item.First.Y), new PointF(item.First.X + cross, item.First.Y)));
+        g.Lines.Add((new PointF(item.First.X, item.First.Y - cross), new PointF(item.First.X, item.First.Y + cross)));
+
         g.Lines.Add((opposite, item.Second));
         g.Arrows.Add(FilledArrow(item.Second, new PointF(-dir.X, -dir.Y), g.ArrowSize));
         g.Arrows.Add(FilledArrow(opposite, dir, g.ArrowSize));
 
-        var normal = new PointF(-dir.Y, dir.X);
-        var textPoint = new PointF(item.First.X + normal.X * item.TextSize * 0.8f, item.First.Y + normal.Y * item.TextSize * 0.8f);
+        var textPoint = new PointF(item.Second.X + dir.X * g.TextSize * 0.4f, item.Second.Y + dir.Y * g.TextSize * 0.4f);
         g.TextPosition = textPoint;
-        g.TextRotation = MathF.Atan2(dir.Y, dir.X);
+        g.TextRotation = NormalizeTextAngle(MathF.Atan2(dir.Y, dir.X));
         g.Texts.Add((textPoint, g.TextRotation, g.Text));
         return g;
     }
@@ -228,5 +245,20 @@ public sealed class DimensionGeometry
     {
         float len = MathF.Sqrt(v.X * v.X + v.Y * v.Y);
         return len > 1e-9f ? new PointF(v.X / len, v.Y / len) : new PointF(1f, 0f);
+    }
+
+    /// <summary>把文字角度归一化到 [-90°, 90°]（对齐原版 ManualDimensionTextAngle，避免斜向文字倒置）。</summary>
+    private static float NormalizeTextAngle(float rad)
+    {
+        float deg = rad * 180f / MathF.PI;
+        if (deg > 90f)
+        {
+            deg -= 180f;
+        }
+        else if (deg < -90f)
+        {
+            deg += 180f;
+        }
+        return deg * MathF.PI / 180f;
     }
 }
