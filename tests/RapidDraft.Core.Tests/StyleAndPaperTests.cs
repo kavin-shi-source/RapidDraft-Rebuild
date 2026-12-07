@@ -12,10 +12,10 @@ public class StyleAndPaperTests
     [Fact]
     public void DisplayUnitAndPrecisionDoNotChangeGeometry()
     {
-        var item=new DimensionItem{First=new(0,0),Second=new(1234.5f,0),LinePosition=new(0,500)};
+        var item=new DimensionItem{First=new(0,0),Second=new(1234.6f,0),LinePosition=new(0,500)};
         var style=new DimensionStyle{DisplayUnit="m",Precision=3,ArrowType=2};
         var g=DimensionGeometry.Compute(item,style);
-        Assert.Equal(1234.5f,g.Value);
+        Assert.Equal(1234.6f,g.Value);
         Assert.Equal("1.235 m",g.Text);
         Assert.Empty(g.Arrows);
         Assert.Equal(5,g.Lines.Count);

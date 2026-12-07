@@ -45,8 +45,8 @@ public static class PathEditingOperations
         RenderPolyline a,RenderPolyline b,float amount,bool fillet)
     {
         if(!IsLine(a)||!IsLine(b)||!float.IsFinite(amount)||amount<=0)return null;
-        var pairs=(from i in new[]{0,1} from j in new[]{0,1} let distance=D(a.Points[i],b.Points[j])
-                   where distance<=Epsilon select (i,j)).ToList();
+        var pairs=(from i in new[]{0,1} from j in new[]{0,1} let gap=D(a.Points[i],b.Points[j])
+                   where gap<=Epsilon select (i,j)).ToList();
         if(pairs.Count!=1)return null;
         var (ia,ib)=pairs[0];var joint=a.Points[ia];var pa=a.Points[1-ia];var pb=b.Points[1-ib];
         double la=D(joint,pa),lb=D(joint,pb);

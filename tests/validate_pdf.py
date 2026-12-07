@@ -10,3 +10,10 @@ with pymupdf.open(sys.argv[1]) as doc:
     pix = page.get_pixmap(matrix=pymupdf.Matrix(1, 1), colorspace=pymupdf.csGRAY, alpha=False)
     assert sum(v < 180 for v in pix.samples) > 500, "No visible outline in rasterized PDF"
 print("A3 PDF vector strokes and raster visibility verified")
+
+from pathlib import Path
+with pymupdf.open(Path(sys.argv[1]).with_name("two-frames.pdf")) as doc:
+    assert len(doc) == 2, len(doc)
+    for page in doc:
+        assert page.get_drawings(), "Empty frame page"
+print("Multi-frame PDF page count verified")
