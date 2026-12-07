@@ -15,4 +15,6 @@ public sealed class TextItem
 
     /// <summary>旋转角（弧度）。</summary>
     public float Rotation { get; set; }
+
+    public TextItem Clone() => new TextItem { Id = Id, Position = Position, Value = Value, Size = Size, Rotation = Rotation };
 }

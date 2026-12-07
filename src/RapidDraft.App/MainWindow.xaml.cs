@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
@@ -29,6 +30,35 @@ public partial class MainWindow : Window
         LayerCombo.ItemsSource = _layers;
         LayerCombo.DisplayMemberPath = "Name";
         LayerCombo.SelectedIndex = 0;
+        PreviewKeyDown += Window_PreviewKeyDown;
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Z && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            Canvas.Undo();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Y && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            Canvas.Redo();
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.None)
+        {
+            switch (e.Key)
+            {
+                case Key.S: SetTool(CanvasTool.Select); e.Handled = true; break;
+                case Key.D: SetTool(CanvasTool.Dimension); e.Handled = true; break;
+                case Key.T: SetTool(CanvasTool.Text); e.Handled = true; break;
+                case Key.L: SetTool(CanvasTool.Leader); e.Handled = true; break;
+                case Key.H: SetTool(CanvasTool.Hatch); e.Handled = true; break;
+                case Key.F: Canvas.FitToView(); e.Handled = true; break;
+            }
+        }
     }
 
     /// <summary>载入场景 JSON；失败弹窗提示并开空画布，不崩溃。</summary>

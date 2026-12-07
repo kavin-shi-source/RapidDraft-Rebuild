@@ -18,4 +18,16 @@ public sealed class CanvasScene
 
     /// <summary>轮廓 objectId → 导出图层 Id。</summary>
     public Dictionary<string, string> LayerAssignments { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    public CanvasScene Clone()
+    {
+        var c = new CanvasScene();
+        foreach (DimensionItem d in Dimensions) c.Dimensions.Add(d.Clone());
+        foreach (TextItem t in Texts) c.Texts.Add(t.Clone());
+        foreach (LeaderItem l in Leaders) c.Leaders.Add(l.Clone());
+        foreach (HatchItem h in Hatches) c.Hatches.Add(h.Clone());
+        foreach (FrameItem f in Frames) c.Frames.Add(f.Clone());
+        foreach (KeyValuePair<string, string> kv in LayerAssignments) c.LayerAssignments[kv.Key] = kv.Value;
+        return c;
+    }
 }

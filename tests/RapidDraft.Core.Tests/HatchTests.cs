@@ -1,4 +1,6 @@
 using System.Drawing;
+using RapidDraft.Core.Annotation;
+using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Geometry;
 using RapidDraft.Core.Hatch;
 using Xunit;
@@ -134,6 +136,29 @@ public class HatchTests
         };
         var segments = hatch.Segments(1f);
         Assert.NotEmpty(segments);
+    }
+
+    [Fact]
+    public void CanvasScene_Clone_IsDeepCopy()
+    {
+        var scene = new CanvasScene();
+        scene.Hatches.Add(new HatchItem
+        {
+            Id = "h1",
+            Pattern = PatHatchPatterns.Cross(10f),
+            Region = { new PointF(0, 0), new PointF(10, 0), new PointF(10, 10) }
+        });
+        scene.Dimensions.Add(new DimensionItem { Id = "d1", First = new PointF(0, 0), Second = new PointF(10, 0) });
+        scene.LayerAssignments["a"] = "thin";
+
+        var clone = scene.Clone();
+        clone.Hatches[0].Pattern.Lines[0].Angle = 45f;
+        clone.Dimensions[0].First = new PointF(99, 99);
+        clone.LayerAssignments["a"] = "thick";
+
+        Assert.Equal(0f, scene.Hatches[0].Pattern.Lines[0].Angle);
+        Assert.Equal(0f, scene.Dimensions[0].First.X);
+        Assert.Equal("thin", scene.LayerAssignments["a"]);
     }
 
     [Fact]

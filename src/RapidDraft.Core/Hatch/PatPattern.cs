@@ -28,4 +28,22 @@ public sealed class PatPattern
     public string Description { get; set; } = "";
 
     public List<PatLineFamily> Lines { get; } = new List<PatLineFamily>();
+
+    public PatPattern Clone()
+    {
+        var p = new PatPattern { Name = Name, Description = Description };
+        foreach (PatLineFamily l in Lines)
+        {
+            p.Lines.Add(new PatLineFamily
+            {
+                Angle = l.Angle,
+                X = l.X,
+                Y = l.Y,
+                DeltaX = l.DeltaX,
+                DeltaY = l.DeltaY,
+                Dashes = new List<float>(l.Dashes)
+            });
+        }
+        return p;
+    }
 }

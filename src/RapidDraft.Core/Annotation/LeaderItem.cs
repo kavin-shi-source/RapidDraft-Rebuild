@@ -14,4 +14,6 @@ public sealed class LeaderItem
     public string Text { get; set; } = "";
 
     public float TextSize { get; set; } = 140f;
+
+    public LeaderItem Clone() => new LeaderItem { Id = Id, Start = Start, End = End, Text = Text, TextSize = TextSize };
 }

@@ -46,7 +46,9 @@ public class ContourCanvas : Grid
     private readonly List<string> _ids = new();
     private DrawingRect _bounds = DrawingRect.Empty;
 
-    private readonly CanvasScene _scene = new();
+    private CanvasScene _scene = new();
+    private readonly Stack<CanvasScene> _undo = new();
+    private readonly Stack<CanvasScene> _redo = new();
     private DimensionStyle _dimensionStyle = new();
 
     private float _zoom = 1f;
@@ -77,10 +79,45 @@ public class ContourCanvas : Grid
     /// <summary>把当前选中轮廓分配到指定导出图层。</summary>
     public void AssignLayerToSelection(string layerId)
     {
+        if (_selection.Count == 0)
+        {
+            return;
+        }
+        PushUndo();
         foreach (string id in _selection)
         {
             _scene.LayerAssignments[id] = layerId;
         }
+    }
+
+    // ---------- 撤销 / 重做 ----------
+
+    private void PushUndo()
+    {
+        _undo.Push(_scene.Clone());
+        _redo.Clear();
+    }
+
+    public void Undo()
+    {
+        if (_undo.Count == 0)
+        {
+            return;
+        }
+        _redo.Push(_scene);
+        _scene = _undo.Pop();
+        _sk.InvalidateVisual();
+    }
+
+    public void Redo()
+    {
+        if (_redo.Count == 0)
+        {
+            return;
+        }
+        _undo.Push(_scene);
+        _scene = _redo.Pop();
+        _sk.InvalidateVisual();
     }
 
     public ContourCanvas()
@@ -411,6 +448,7 @@ public class ContourCanvas : Grid
         {
             if (rp.Closed && rp.Points.Count >= 3 && Polygon.Contains(rp.Points, model))
             {
+                PushUndo();
                 _scene.Hatches.Add(new HatchItem
                 {
                     Id = "hatch-" + Guid.NewGuid().ToString("N").Substring(0, 8),
@@ -477,6 +515,7 @@ public class ContourCanvas : Grid
         {
             b = DrawingRect.FromLTRB(0, 0, 4000, 3000);
         }
+        PushUndo();
         _scene.Frames.Add(new FrameItem
         {
             Id = "frame-" + Guid.NewGuid().ToString("N").Substring(0, 8),
@@ -623,6 +662,7 @@ public class ContourCanvas : Grid
         }
         else
         {
+            PushUndo();
             _scene.Dimensions.Add(new DimensionItem
             {
                 Id = "dim-" + Guid.NewGuid().ToString("N").Substring(0, 8),
@@ -643,6 +683,7 @@ public class ContourCanvas : Grid
         var dialog = new TextInputDialog("输入文字") { Owner = Window.GetWindow(this) };
         if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Value))
         {
+            PushUndo();
             _scene.Texts.Add(new TextItem
             {
                 Id = "text-" + Guid.NewGuid().ToString("N").Substring(0, 8),
@@ -669,6 +710,7 @@ public class ContourCanvas : Grid
         bool ok = dialog.ShowDialog() == true;
         if (ok && !string.IsNullOrWhiteSpace(dialog.Value))
         {
+            PushUndo();
             _scene.Leaders.Add(new LeaderItem
             {
                 Id = "leader-" + Guid.NewGuid().ToString("N").Substring(0, 8),

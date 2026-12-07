@@ -22,4 +22,14 @@ public sealed class HatchItem
         float s = Scale > 0f ? Scale : defaultScale;
         return HatchFill.Generate(Pattern, Region, s, Rotation, Origin);
     }
+
+    public HatchItem Clone() => new HatchItem
+    {
+        Id = Id,
+        Region = new List<PointF>(Region),
+        Pattern = Pattern.Clone(),
+        Scale = Scale,
+        Rotation = Rotation,
+        Origin = Origin
+    };
 }

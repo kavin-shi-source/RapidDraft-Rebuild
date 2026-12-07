@@ -23,4 +23,15 @@ public sealed class DimensionItem
     public string? UserText { get; set; }
 
     public float TextSize { get; set; } = 140f;
+
+    public DimensionItem Clone() => new DimensionItem
+    {
+        Id = Id,
+        Kind = Kind,
+        First = First,
+        Second = Second,
+        LinePosition = LinePosition,
+        UserText = UserText,
+        TextSize = TextSize
+    };
 }
