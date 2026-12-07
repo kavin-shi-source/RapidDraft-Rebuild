@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -24,4 +24,10 @@
     <ProjectReference Include="..\..\src\RapidDraft.Core\RapidDraft.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="fixtures\sample-scene.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 </Project>
+

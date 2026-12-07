@@ -1,0 +1,100 @@
+{
+  "source": "3ds Max",
+  "scenePath": "C:\\scenes\\booth.max",
+  "unit": "mm",
+  "colorPlanEnabled": false,
+  "colorPlanAssets": [],
+  "drawingObjects": [
+    {
+      "id": "obj-1",
+      "name": "前台",
+      "views": ["顶视图", "前视图"],
+      "autoDimension": true,
+      "autoFrame": true,
+      "frameProjectName": "展台方案",
+      "projectionDimensions": []
+    }
+  ],
+  "spaceBoxes": [
+    {
+      "id": "space-1",
+      "name": "洽谈室",
+      "min": [0, 0, 0],
+      "max": [3000, 2400, 4000],
+      "distances": [3000, 2400, 4000],
+      "unfoldWalls": true
+    }
+  ],
+  "polylines": [
+    {
+      "objectId": "obj-1",
+      "groupId": "grp-1",
+      "view": "顶视图",
+      "closed": true,
+      "hiddenLine": false,
+      "sectionBoundary": false,
+      "sectionClip": [],
+      "points": [
+        [0, 0],
+        [3000, 0],
+        [3000, 2000],
+        [1500, 2600],
+        [0, 2000]
+      ],
+      "arcSpans": []
+    },
+    {
+      "objectId": "obj-1",
+      "groupId": "grp-1",
+      "view": "前视图",
+      "closed": false,
+      "hiddenLine": true,
+      "sectionBoundary": false,
+      "sectionClip": [],
+      "points": [
+        [0, 0],
+        [3000, 0],
+        [3000, 2000]
+      ],
+      "arcSpans": []
+    },
+    {
+      "objectId": "obj-2",
+      "groupId": "grp-2",
+      "view": "顶视图",
+      "closed": true,
+      "hiddenLine": false,
+      "sectionBoundary": false,
+      "sectionClip": [],
+      "points": [
+        [1000, 0],
+        [986.407959, 130.495172],
+        [945.838323, 250.000000],
+        [880.036252, 347.610816],
+        [792.893219, 413.175911],
+        [689.992561, 439.645942],
+        [578.227787, 423.569099],
+        [465.651069, 365.699552],
+        [360.183710, 270.213620],
+        [268.822807, 144.288279],
+        [197.759106, 0],
+        [151.559737, -150.063929],
+        [132.912801, -300.000000],
+        [143.000918, -437.294219],
+        [181.274785, -550.465491],
+        [244.531966, -630.683601],
+        [327.711931, -671.710060],
+        [423.796987, -670.661903],
+        [524.332329, -628.418232],
+        [620.316759, -550.124971],
+        [703.261373, -444.513119],
+        [766.216836, -322.562842],
+        [803.819373, -196.563392],
+        [813.235686, -79.598205]
+      ],
+      "arcSpans": [
+        { "Bezier": false, "Start": 0, "End": 23 }
+      ]
+    }
+  ]
+}
