@@ -30,6 +30,9 @@
                 <TextBlock Text="图层" VerticalAlignment="Center" Margin="4,0"/>
                 <ComboBox x:Name="LayerCombo" Width="80" VerticalAlignment="Center"/>
                 <Button x:Name="AssignLayerButton" Content="分配到选中" Padding="8,2" Click="AssignLayerButton_Click"/>
+                <Separator/>
+                <ComboBox x:Name="AlignCombo" Width="90" VerticalAlignment="Center"/>
+                <Button x:Name="AlignButton" Content="对齐" Padding="8,2" Click="AlignButton_Click"/>
             </ToolBar>
         </ToolBarTray>
 

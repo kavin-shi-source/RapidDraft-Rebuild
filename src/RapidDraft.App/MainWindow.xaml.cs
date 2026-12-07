@@ -8,6 +8,7 @@ using RapidDraft.Bridge;
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
+using RapidDraft.Core.Geometry;
 using RapidDraft.Core.Rendering;
 using RapidDraft.Core.Serialization;
 using RapidDraft.Core.Settings;
@@ -33,7 +34,32 @@ public partial class MainWindow : Window
         LayerCombo.ItemsSource = _layers;
         LayerCombo.DisplayMemberPath = "Name";
         LayerCombo.SelectedIndex = 0;
+        PopulateAlignCombo();
         PreviewKeyDown += Window_PreviewKeyDown;
+    }
+
+    private void PopulateAlignCombo()
+    {
+        (string Label, AlignCommand Cmd)[] items =
+        {
+            ("左对齐", AlignCommand.Left), ("水平居中", AlignCommand.CenterX), ("右对齐", AlignCommand.Right),
+            ("上对齐", AlignCommand.Top), ("垂直居中", AlignCommand.CenterY), ("下对齐", AlignCommand.Bottom),
+            ("水平分布", AlignCommand.DistributeX), ("垂直分布", AlignCommand.DistributeY)
+        };
+        foreach ((string label, AlignCommand cmd) in items)
+        {
+            AlignCombo.Items.Add(new ComboBoxItem { Content = label, Tag = cmd });
+        }
+        AlignCombo.SelectedIndex = 0;
+    }
+
+    private void AlignButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (AlignCombo.SelectedItem is ComboBoxItem item && item.Tag is AlignCommand cmd)
+        {
+            Canvas.AlignSelected(cmd);
+            StatusText.Text = $"已应用「{item.Content}」。";
+        }
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)

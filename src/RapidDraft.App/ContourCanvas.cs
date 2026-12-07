@@ -939,6 +939,57 @@ public class ContourCanvas : Grid
     }
 
     /// <summary>删除选中的用户标注项。</summary>
+    /// <summary>对齐选中的用户标注项（8 种命令）。</summary>
+    public void AlignSelected(AlignCommand command)
+    {
+        var boxes = new List<DrawingRect>();
+        var moves = new List<Action<float, float>>();
+
+        foreach (DimensionItem d in _scene.Dimensions)
+        {
+            if (!_selectedItems.Contains(d.Id)) continue;
+            var g = DimensionGeometry.Compute(d, _dimensionStyle);
+            boxes.Add(PolyBounds(new[] { g.Ext1Start, g.Ext1End, g.Ext2Start, g.Ext2End, g.TextPosition }));
+            moves.Add((dx, dy) => d.Translate(dx, dy));
+        }
+        foreach (TextItem t in _scene.Texts)
+        {
+            if (!_selectedItems.Contains(t.Id)) continue;
+            boxes.Add(new DrawingRect(t.Position.X - t.Size / 2f, t.Position.Y - t.Size / 2f, t.Size, t.Size));
+            moves.Add((dx, dy) => t.Translate(dx, dy));
+        }
+        foreach (LeaderItem l in _scene.Leaders)
+        {
+            if (!_selectedItems.Contains(l.Id)) continue;
+            boxes.Add(PolyBounds(new[] { l.Start, l.End }));
+            moves.Add((dx, dy) => l.Translate(dx, dy));
+        }
+        foreach (HatchItem h in _scene.Hatches)
+        {
+            if (!_selectedItems.Contains(h.Id)) continue;
+            boxes.Add(PolyBounds(h.Region));
+            moves.Add((dx, dy) => h.Translate(dx, dy));
+        }
+        foreach (FrameItem f in _scene.Frames)
+        {
+            if (!_selectedItems.Contains(f.Id)) continue;
+            boxes.Add(f.Bounds);
+            moves.Add((dx, dy) => f.Translate(dx, dy));
+        }
+
+        if (boxes.Count == 0)
+        {
+            return;
+        }
+        List<DrawingPoint> deltas = AlignLayout.Compute(boxes, command);
+        PushUndo();
+        for (int i = 0; i < moves.Count; i++)
+        {
+            moves[i](deltas[i].X, deltas[i].Y);
+        }
+        _sk.InvalidateVisual();
+    }
+
     public void DeleteSelected()
     {
         if (_selectedItems.Count == 0)

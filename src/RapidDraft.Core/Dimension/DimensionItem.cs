@@ -34,4 +34,11 @@ public sealed class DimensionItem
         UserText = UserText,
         TextSize = TextSize
     };
+
+    public void Translate(float dx, float dy)
+    {
+        First = new PointF(First.X + dx, First.Y + dy);
+        Second = new PointF(Second.X + dx, Second.Y + dy);
+        LinePosition = new PointF(LinePosition.X + dx, LinePosition.Y + dy);
+    }
 }

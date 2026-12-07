@@ -32,4 +32,13 @@ public sealed class HatchItem
         Rotation = Rotation,
         Origin = Origin
     };
+
+    public void Translate(float dx, float dy)
+    {
+        for (int i = 0; i < Region.Count; i++)
+        {
+            Region[i] = new PointF(Region[i].X + dx, Region[i].Y + dy);
+        }
+        Origin = new PointF(Origin.X + dx, Origin.Y + dy);
+    }
 }

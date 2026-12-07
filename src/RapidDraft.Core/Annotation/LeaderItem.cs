@@ -16,4 +16,10 @@ public sealed class LeaderItem
     public float TextSize { get; set; } = 140f;
 
     public LeaderItem Clone() => new LeaderItem { Id = Id, Start = Start, End = End, Text = Text, TextSize = TextSize };
+
+    public void Translate(float dx, float dy)
+    {
+        Start = new PointF(Start.X + dx, Start.Y + dy);
+        End = new PointF(End.X + dx, End.Y + dy);
+    }
 }
