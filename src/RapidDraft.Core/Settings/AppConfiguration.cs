@@ -52,6 +52,17 @@ public static class AppConfiguration
         }
     }
 
+    /// <summary>解析配置文件路径（三级查找，缺省回退用户目录）。</summary>
+    public static string ReadPath(string fileName)
+        => ResolveReadPath(fileName) ?? Path.Combine(DirectoryPath, fileName);
+
+    /// <summary>写入纯文本配置到用户配置目录（如 dwg-core-console.txt）。</summary>
+    public static void WriteAllText(string fileName, string content)
+    {
+        Directory.CreateDirectory(DirectoryPath);
+        File.WriteAllText(Path.Combine(DirectoryPath, fileName), content);
+    }
+
     private static string? ResolveReadPath(string fileName)
     {
         string user = Path.Combine(DirectoryPath, fileName);

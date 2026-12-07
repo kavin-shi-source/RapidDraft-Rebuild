@@ -294,7 +294,7 @@ public partial class MainWindow : Window
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Title = "导出",
-            Filter = "SVG 矢量图 (*.svg)|*.svg|PDF 文档 (*.pdf)|*.pdf|DXF 图纸 (*.dxf)|*.dxf",
+            Filter = "SVG 矢量图 (*.svg)|*.svg|PDF 文档 (*.pdf)|*.pdf|DXF 图纸 (*.dxf)|*.dxf|DWG 图纸 (*.dwg)|*.dwg",
             FileName = "drawing"
         };
         if (dialog.ShowDialog(this) != true)
