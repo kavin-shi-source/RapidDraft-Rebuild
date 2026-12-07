@@ -1,0 +1,63 @@
+{
+  "source": "3ds Max",
+  "scenePath": "C:\\scenes\\booth-6x9.max",
+  "unit": "mm",
+  "colorPlanEnabled": false,
+  "colorPlanAssets": [],
+  "drawingObjects": [
+    { "id": "wall-1", "name": "展位外墙", "views": ["顶视图"], "autoDimension": true, "autoFrame": true, "frameProjectName": "展位方案", "projectionDimensions": [] },
+    { "id": "counter-1", "name": "前台", "views": ["顶视图", "前视图"], "autoDimension": true, "autoFrame": false, "frameProjectName": "", "projectionDimensions": [] },
+    { "id": "room-1", "name": "洽谈室", "views": ["顶视图"], "autoDimension": true, "autoFrame": false, "frameProjectName": "", "projectionDimensions": [] }
+  ],
+  "spaceBoxes": [
+    { "id": "space-1", "name": "洽谈室", "min": [0, 0, 0], "max": [3000, 2400, 4000], "distances": [3000, 2400, 4000], "unfoldWalls": true }
+  ],
+  "polylines": [
+    {
+      "objectId": "wall-1", "groupId": "grp-wall", "view": "顶视图", "closed": true, "hiddenLine": false,
+      "sectionBoundary": false, "sectionClip": [],
+      "points": [[0,0],[6000,0],[6000,9000],[0,9000]], "arcSpans": []
+    },
+    {
+      "objectId": "wall-inner", "groupId": "grp-wall", "view": "顶视图", "closed": true, "hiddenLine": true,
+      "sectionBoundary": false, "sectionClip": [],
+      "points": [[300,300],[5700,300],[5700,8700],[300,8700]], "arcSpans": []
+    },
+    {
+      "objectId": "counter-1", "groupId": "grp-counter", "view": "顶视图", "closed": true, "hiddenLine": false,
+      "sectionBoundary": false, "sectionClip": [],
+      "points": [[600,5000],[1800,5000],[1800,6400],[600,6400]], "arcSpans": []
+    },
+    {
+      "objectId": "counter-1", "groupId": "grp-counter", "view": "前视图", "closed": true, "hiddenLine": false,
+      "sectionBoundary": false, "sectionClip": [],
+      "points": [[600,0],[1800,0],[1800,1100],[600,1100]], "arcSpans": []
+    },
+    {
+      "objectId": "room-1", "groupId": "grp-room", "view": "顶视图", "closed": true, "hiddenLine": false,
+      "sectionBoundary": false, "sectionClip": [],
+      "points": [[4200,900],[5700,900],[5700,3300],[4200,3300]], "arcSpans": []
+    },
+    {
+      "objectId": "table-1", "groupId": "grp-room", "view": "顶视图", "closed": true, "hiddenLine": true,
+      "sectionBoundary": false, "sectionClip": [],
+      "points": [[4500,1500],[5400,1500],[5400,2700],[4500,2700]], "arcSpans": []
+    },
+    {
+      "objectId": "column-1", "groupId": "grp-structure", "view": "顶视图", "closed": true, "hiddenLine": false,
+      "sectionBoundary": false, "sectionClip": [],
+      "points": [[2800,700],[3200,700],[3200,1100],[2800,1100]], "arcSpans": []
+    },
+    {
+      "objectId": "arc-wall", "groupId": "grp-wall", "view": "顶视图", "closed": true, "hiddenLine": false,
+      "sectionBoundary": false, "sectionClip": [],
+      "points": [
+        [1200, 8600], [1386.407959, 8730.495172], [1545.838323, 8850.000000],
+        [1680.036252, 8947.610816], [1792.893219, 9013.175911], [1889.992561, 9039.645942],
+        [1985.651069, 9014.701544], [2072.483771, 8940.271636], [2145.822788, 8821.288279],
+        [2201.759106, 8666.862184], [2240.000000, 8489.447109], [2261.669587, 8302.104876]
+      ],
+      "arcSpans": [ { "Bezier": false, "Start": 0, "End": 12 } ]
+    }
+  ]
+}
