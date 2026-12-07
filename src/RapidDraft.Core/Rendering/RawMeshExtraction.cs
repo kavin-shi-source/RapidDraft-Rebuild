@@ -20,10 +20,15 @@ public static class SilhouetteExtractor
     public static List<RenderPolyline> Extract(RawMeshObject obj, string view) =>
         HiddenLineProjection.Project(new[] { obj }, view);
 
-    public static ContourDocument BuildDocument(IReadOnlyList<RawMeshObject> objects, bool includeHidden = false)
+    public static ContourDocument BuildDocument(IReadOnlyList<RawMeshObject> objects, bool includeHidden = false) =>
+        BuildDocument(objects, OrthographicViews.Default, includeHidden);
+
+    public static ContourDocument BuildDocument(IReadOnlyList<RawMeshObject> objects, IReadOnlyList<string> views, bool includeHidden = false)
     {
+        if (views.Count == 0 || views.Any(v => !OrthographicViews.Standard.Contains(v)))
+            throw new ArgumentException("请选择至少一个有效的标准正交视图。", nameof(views));
         var doc = new ContourDocument { Source = "3ds Max", Unit = "mm" };
-        foreach (string view in new[] { "顶视图", "前视图", "左视图" })
+        foreach (string view in OrthographicViews.Standard.Where(views.Contains))
         {
             foreach (RenderPolyline polyline in HiddenLineProjection.Project(objects, view, includeHidden))
             {
@@ -44,8 +49,11 @@ public static class SilhouetteExtractor
 /// <summary>解析 Max 侧 dump 的原始网格文本（行式格式）。</summary>
 public static class RawMeshReader
 {
-    public static List<RawMeshObject> Read(string path)
+    public static List<RawMeshObject> Read(string path) => Read(path, out _);
+
+    public static List<RawMeshObject> Read(string path, out string? activeView)
     {
+        activeView = null;
         var result = new List<RawMeshObject>();
         using var reader = new StreamReader(path, System.Text.Encoding.UTF8);
         string? line = reader.ReadLine();
@@ -99,6 +107,12 @@ public static class RawMeshReader
             }
             result.Add(obj);
         }
+
+        // Optional trailer keeps existing mesh files and older readers compatible.
+        // It belongs to this exact mesh snapshot, not the first app invocation.
+        string? trailer = reader.ReadLine();
+        if (trailer != null && trailer.StartsWith("RDVIEW ", StringComparison.Ordinal))
+            activeView = OrthographicViews.FromMaxViewport(trailer.Substring(7));
         return result;
     }
 

@@ -102,9 +102,15 @@ public partial class App : Application
     {
         try
         {
-            var objs = RawMeshReader.Read(path);
-            var doc = SilhouetteExtractor.BuildDocument(objs);
-            window.LoadDocument(doc, "3ds Max 网格");
+            var objs = RawMeshReader.Read(path, out string? activeView);
+            if (objs.Count == 0 || !objs.Any(obj => obj.Faces.Count > 0))
+                throw new InvalidDataException("没有可投影的网格。");
+            var dialog = new ProjectionViewDialog(activeView) { Owner = window };
+            if (dialog.ShowDialog() != true) return;
+            var doc = SilhouetteExtractor.BuildDocument(objs, dialog.SelectedViews);
+            if (doc.Polylines.Count == 0)
+                throw new InvalidDataException("所选视图没有可见轮廓，请尝试其他方向。");
+            window.LoadDocument(doc, "3ds Max 网格 · " + string.Join(" / ", dialog.SelectedViews));
         }
         catch (Exception ex)
         {

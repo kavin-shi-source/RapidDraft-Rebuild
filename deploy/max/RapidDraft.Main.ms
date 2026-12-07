@@ -14,6 +14,7 @@ global RapidDraftPipeName
 fn dumpRawMesh = (
     local objs = selection as array
     if objs.count == 0 do ( return undefined )
+    local activeViewType = viewport.getType()
     local scriptDir = (getDir #scripts) + "\\RapidDraft\\"
     local meshPath = scriptDir + "rapiddraft-mesh.txt"
     local oneMm = units.decodeValue "1mm"
@@ -41,7 +42,9 @@ fn dumpRawMesh = (
         format "obj-%\n" oi to:f
         format "% %\n" nv nf to:f
         for i = 1 to nv do (
-            local p = (getVert m i) / oneMm
+            -- snapshotAsMesh returns evaluated world-state mesh; do not apply
+            -- objectTransform a second time. Explicitly use the world reference.
+            local p = (in coordsys world (getVert m i)) / oneMm
             format "% % %\n" p.x p.y p.z to:f
         )
         for i = 1 to nf do (
@@ -54,6 +57,8 @@ fn dumpRawMesh = (
         )
         free m
     )
+    -- Optional trailer, read together with the mesh even on single-instance reload.
+    format "RDVIEW %\n" activeViewType to:f
     close f
     meshPath
 )

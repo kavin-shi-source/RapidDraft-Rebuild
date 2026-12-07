@@ -46,7 +46,7 @@ public sealed class RenderModel
 
         // 2) 视图顺序：顶视图、前视图、左视图，其余按名称
         var order = new List<string>();
-        foreach (string v in new[] { "顶视图", "前视图", "左视图" })
+        foreach (string v in OrthographicViews.Standard)
         {
             if (groups.ContainsKey(v))
             {

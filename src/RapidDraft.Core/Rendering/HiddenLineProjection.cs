@@ -146,13 +146,8 @@ public static class HiddenLineProjection
         {
             var v = obj.Vertices[i];
             if (v.Length < 3 || !float.IsFinite(v[0]) || !float.IsFinite(v[1]) || !float.IsFinite(v[2])) continue;
-            // Preserve established front/left/top coordinate orientation.
-            P p = view switch
-            {
-                "前视图" => new(v[0], v[2], v[1]),
-                "左视图" => new(v[1], v[2], -v[0]),
-                _ => new(v[0], v[1], v[2])
-            };
+            var projected = OrthographicViews.Project(view, v[0], v[1], v[2]);
+            P p = new(projected.X, projected.Y, projected.Depth);
             var key = new Key3(Q(p.X), Q(p.Y), Q(p.Z));
             if (!weld.TryGetValue(key, out int idx))
             {
