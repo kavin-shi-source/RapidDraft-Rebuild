@@ -57,6 +57,7 @@ public class ContourCanvas : Grid
     private bool _gridVisible;
     private AppearanceSettings _appearance = new();
     private readonly HashSet<string> _selection = new();
+    private readonly HashSet<string> _selectedItems = new();
     private readonly SKPathEffect _dashEffect;
 
     private CanvasTool _tool = CanvasTool.Select;
@@ -359,10 +360,11 @@ public class ContourCanvas : Grid
 
     private void DrawDimensions(SKCanvas canvas)
     {
+        SKColor dimColor = ParseColor(_appearance.Dimension, new SKColor(61, 139, 255));
         foreach (DimensionItem item in _scene.Dimensions)
         {
             DimensionGeometry g = DimensionGeometry.Compute(item, _dimensionStyle);
-            DrawDimensionGeometry(canvas, g, ParseColor(_appearance.Dimension, new SKColor(61, 139, 255)));
+            DrawDimensionGeometry(canvas, g, _selectedItems.Contains(item.Id) ? SelectionColor : dimColor);
         }
     }
 
@@ -423,23 +425,25 @@ public class ContourCanvas : Grid
         SKColor color = ParseColor(_appearance.Dimension, new SKColor(61, 139, 255));
         foreach (TextItem t in _scene.Texts)
         {
-            DrawText(canvas, t.Position.X, t.Position.Y, t.Size, t.Value, t.Rotation, color);
+            DrawText(canvas, t.Position.X, t.Position.Y, t.Size, t.Value, t.Rotation,
+                _selectedItems.Contains(t.Id) ? SelectionColor : color);
         }
     }
 
     private void DrawLeaders(SKCanvas canvas)
     {
-        SKColor color = ParseColor(_appearance.Dimension, new SKColor(61, 139, 255));
-        using var line = new SKPaint
-        {
-            Style = SKPaintStyle.Stroke,
-            Color = color,
-            StrokeWidth = 1.5f / _zoom,
-            IsAntialias = true
-        };
-        using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = color, IsAntialias = true };
+        SKColor baseColor = ParseColor(_appearance.Dimension, new SKColor(61, 139, 255));
         foreach (LeaderItem l in _scene.Leaders)
         {
+            SKColor color = _selectedItems.Contains(l.Id) ? SelectionColor : baseColor;
+            using var line = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = color,
+                StrokeWidth = 1.5f / _zoom,
+                IsAntialias = true
+            };
+            using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = color, IsAntialias = true };
             canvas.DrawLine(l.Start.X, l.Start.Y, l.End.X, l.End.Y, line);
             canvas.DrawPath(ArrowPath(l.Start, LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), fill);
             DrawText(canvas, l.End.X, l.End.Y, l.TextSize, l.Text, 0f, color);
@@ -473,15 +477,17 @@ public class ContourCanvas : Grid
 
     private void DrawHatches(SKCanvas canvas)
     {
-        using var line = new SKPaint
-        {
-            Style = SKPaintStyle.Stroke,
-            Color = new SKColor(150, 150, 150),
-            StrokeWidth = 1f / _zoom,
-            IsAntialias = true
-        };
+        SKColor baseColor = new SKColor(150, 150, 150);
         foreach (HatchItem h in _scene.Hatches)
         {
+            SKColor color = _selectedItems.Contains(h.Id) ? SelectionColor : baseColor;
+            using var line = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = color,
+                StrokeWidth = 1f / _zoom,
+                IsAntialias = true
+            };
             foreach (HatchSegment s in h.Segments(1f))
             {
                 canvas.DrawLine(s.A.X, s.A.Y, s.B.X, s.B.Y, line);
@@ -491,23 +497,24 @@ public class ContourCanvas : Grid
 
     private void DrawFrames(SKCanvas canvas)
     {
-        SKColor color = ParseColor(_appearance.Frame, new SKColor(143, 164, 188));
-        using var border = new SKPaint
-        {
-            Style = SKPaintStyle.Stroke,
-            Color = color,
-            StrokeWidth = 3f / _zoom,
-            IsAntialias = true
-        };
-        using var thin = new SKPaint
-        {
-            Style = SKPaintStyle.Stroke,
-            Color = color,
-            StrokeWidth = 1.5f / _zoom,
-            IsAntialias = true
-        };
+        SKColor baseColor = ParseColor(_appearance.Frame, new SKColor(143, 164, 188));
         foreach (FrameItem f in _scene.Frames)
         {
+            SKColor color = _selectedItems.Contains(f.Id) ? SelectionColor : baseColor;
+            using var border = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = color,
+                StrokeWidth = 3f / _zoom,
+                IsAntialias = true
+            };
+            using var thin = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = color,
+                StrokeWidth = 1.5f / _zoom,
+                IsAntialias = true
+            };
             canvas.DrawRect(f.Bounds.Left, f.Bounds.Top, f.Bounds.Width, f.Bounds.Height, border);
             var tb = FrameGeometry.TitleBlock(f.Bounds);
             canvas.DrawRect(tb.Left, tb.Top, tb.Width, tb.Height, thin);
@@ -817,6 +824,26 @@ public class ContourCanvas : Grid
     {
         DrawingPoint m = ScreenToModel(screen);
         float threshold = 6f / _zoom;
+
+        if (!additive)
+        {
+            _selection.Clear();
+            _selectedItems.Clear();
+        }
+
+        // 先查用户标注项（位于轮廓之上）
+        string? itemId = HitTestUserItem(m, threshold);
+        if (itemId != null)
+        {
+            _selection.Clear();
+            if (!_selectedItems.Add(itemId))
+            {
+                _selectedItems.Remove(itemId);
+            }
+            return;
+        }
+
+        // 再查轮廓
         int best = -1;
         float bestDist = float.MaxValue;
         if (_model != null)
@@ -831,19 +858,95 @@ public class ContourCanvas : Grid
                 }
             }
         }
-
-        string? id = best >= 0 && bestDist <= threshold ? _ids[best] : null;
+        string? polyId = best >= 0 && bestDist <= threshold ? _ids[best] : null;
         if (!additive)
         {
-            _selection.Clear();
+            _selectedItems.Clear();
         }
-        if (id != null)
+        if (polyId != null)
         {
-            if (!_selection.Add(id))
+            if (!_selection.Add(polyId))
             {
-                _selection.Remove(id);
+                _selection.Remove(polyId);
             }
         }
+    }
+
+    private string? HitTestUserItem(DrawingPoint m, float threshold)
+    {
+        // 引线：点到线距离
+        foreach (LeaderItem l in _scene.Leaders)
+        {
+            if (DistanceToSegment(m, l.Start, l.End) <= threshold)
+            {
+                return l.Id;
+            }
+        }
+        // 文本：点到位置
+        foreach (TextItem t in _scene.Texts)
+        {
+            if (Distance(m, t.Position) <= Math.Max(t.Size, threshold))
+            {
+                return t.Id;
+            }
+        }
+        // 尺寸：点到尺寸线/延伸线/文字
+        foreach (DimensionItem d in _scene.Dimensions)
+        {
+            DimensionGeometry g = DimensionGeometry.Compute(d, _dimensionStyle);
+            if (DistanceToSegment(m, g.Start, g.End) <= threshold ||
+                DistanceToSegment(m, g.Ext1Start, g.Ext1End) <= threshold ||
+                DistanceToSegment(m, g.Ext2Start, g.Ext2End) <= threshold ||
+                Distance(m, g.TextPosition) <= g.TextSize * 0.5f)
+            {
+                return d.Id;
+            }
+        }
+        // 填充：点在区域内
+        foreach (HatchItem h in _scene.Hatches)
+        {
+            if (h.Region.Count >= 3 && Polygon.Contains(h.Region, m))
+            {
+                return h.Id;
+            }
+        }
+        // 图框：靠近边框
+        foreach (FrameItem f in _scene.Frames)
+        {
+            if (DistanceToRectEdges(f.Bounds, m) <= threshold)
+            {
+                return f.Id;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>删除选中的用户标注项。</summary>
+    public void DeleteSelected()
+    {
+        if (_selectedItems.Count == 0)
+        {
+            return;
+        }
+        PushUndo();
+        _scene.Dimensions.RemoveAll(d => _selectedItems.Contains(d.Id));
+        _scene.Texts.RemoveAll(t => _selectedItems.Contains(t.Id));
+        _scene.Leaders.RemoveAll(l => _selectedItems.Contains(l.Id));
+        _scene.Hatches.RemoveAll(h => _selectedItems.Contains(h.Id));
+        _scene.Frames.RemoveAll(f => _selectedItems.Contains(f.Id));
+        _selectedItems.Clear();
+        _sk.InvalidateVisual();
+    }
+
+    private static float DistanceToRectEdges(DrawingRect r, DrawingPoint p)
+    {
+        var tl = new DrawingPoint(r.Left, r.Top);
+        var tr = new DrawingPoint(r.Right, r.Top);
+        var br = new DrawingPoint(r.Right, r.Bottom);
+        var bl = new DrawingPoint(r.Left, r.Bottom);
+        return Math.Min(
+            Math.Min(DistanceToSegment(p, tl, tr), DistanceToSegment(p, tr, br)),
+            Math.Min(DistanceToSegment(p, br, bl), DistanceToSegment(p, bl, tl)));
     }
 
     private void BoxSelect(System.Windows.Point a, System.Windows.Point b, bool additive)

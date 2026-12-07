@@ -70,6 +70,7 @@ public partial class MainWindow : Window
                 case Key.L: SetTool(CanvasTool.Leader); e.Handled = true; break;
                 case Key.H: SetTool(CanvasTool.Hatch); e.Handled = true; break;
                 case Key.F: Canvas.FitToView(); e.Handled = true; break;
+                case Key.Delete: Canvas.DeleteSelected(); e.Handled = true; break;
             }
         }
     }
