@@ -114,12 +114,7 @@ public partial class MainWindow : Window
             string json = File.ReadAllText(path);
             var doc = JsonSerializer.Deserialize<ContourDocument>(json, Json)
                 ?? throw new InvalidDataException("文档内容为空。");
-            _document = doc;
-            var model = RenderModel.From(doc);
-            Canvas.SetModel(model);
-            Canvas.AddProjectionDimensions(doc);
-            Canvas.FitToView();
-            StatusText.Text = $"已加载：{Path.GetFileName(path)}（{model.Polylines.Count} 条轮廓）";
+            LoadDocument(doc, Path.GetFileName(path));
         }
         catch (Exception ex)
         {
@@ -127,6 +122,17 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             StatusText.Text = "加载失败";
         }
+    }
+
+    /// <summary>直接载入文档对象（供 --mesh 等非 JSON 入口使用）。</summary>
+    public void LoadDocument(ContourDocument doc, string name)
+    {
+        _document = doc;
+        var model = RenderModel.From(doc);
+        Canvas.SetModel(model);
+        Canvas.AddProjectionDimensions(doc);
+        Canvas.FitToView();
+        StatusText.Text = $"已加载：{name}（{model.Polylines.Count} 条轮廓）";
     }
 
     private void CommandInput_KeyDown(object sender, KeyEventArgs e)
