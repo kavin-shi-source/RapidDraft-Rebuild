@@ -28,6 +28,22 @@ public static class PdfRenderer
             canvas.Translate(-minX * PointsPerMm, maxY * PointsPerMm);
             canvas.Scale(PointsPerMm, -PointsPerMm);
 
+            foreach (ColorPlanTriangle t in dto.ColorPlans)
+            {
+                using var path = new SKPath();
+                path.MoveTo(t.P1.X, t.P1.Y);
+                path.LineTo(t.P2.X, t.P2.Y);
+                path.LineTo(t.P3.X, t.P3.Y);
+                path.Close();
+                using var paint = new SKPaint
+                {
+                    Style = SKPaintStyle.Fill,
+                    Color = new SKColor(t.R, t.G, t.B, t.A),
+                    IsAntialias = true
+                };
+                canvas.DrawPath(path, paint);
+            }
+
             foreach (ExportPolylineDto p in dto.Polylines)
             {
                 DrawPolyline(canvas, p);

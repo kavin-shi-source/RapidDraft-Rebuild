@@ -291,6 +291,7 @@ public class ContourCanvas : Grid
         canvas.Save();
         canvas.SetMatrix(ViewMatrix());
         DrawGrid(canvas);
+        DrawColorPlans(canvas);
         DrawPaths(canvas);
         DrawDimensions(canvas);
         DrawDimensionPreview(canvas);
@@ -370,6 +371,29 @@ public class ContourCanvas : Grid
         for (float y = MathF.Floor(_bounds.Top / spacing) * spacing; y <= _bounds.Bottom; y += spacing)
         {
             canvas.DrawLine(_bounds.Left, y, _bounds.Right, y, paint);
+        }
+    }
+
+    private void DrawColorPlans(SKCanvas canvas)
+    {
+        if (_model == null || _model.ColorPlans.Count == 0)
+        {
+            return;
+        }
+        foreach (ColorPlanTriangle t in _model.ColorPlans)
+        {
+            using var path = new SKPath();
+            path.MoveTo(t.P1.X, t.P1.Y);
+            path.LineTo(t.P2.X, t.P2.Y);
+            path.LineTo(t.P3.X, t.P3.Y);
+            path.Close();
+            using var paint = new SKPaint
+            {
+                Style = SKPaintStyle.Fill,
+                Color = new SKColor(t.R, t.G, t.B, t.A),
+                IsAntialias = true
+            };
+            canvas.DrawPath(path, paint);
         }
     }
 

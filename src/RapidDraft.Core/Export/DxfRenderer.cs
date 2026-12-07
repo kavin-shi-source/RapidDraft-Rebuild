@@ -22,6 +22,11 @@ public static class DxfRenderer
         sb.Append("0\nENDTAB\n0\nENDSEC\n");
         sb.Append("0\nSECTION\n2\nENTITIES\n");
 
+        foreach (ColorPlanTriangle t in dto.ColorPlans)
+        {
+            AppendSolidEntity(sb, new List<PointF> { t.P1, t.P2, t.P3 });
+        }
+
         foreach (ExportPolylineDto p in dto.Polylines)
         {
             sb.Append("0\nLWPOLYLINE\n8\n0\n");

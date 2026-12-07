@@ -28,6 +28,14 @@ public static class SvgRenderer
           .Append($"viewBox=\"0 0 {F(b.Width)} {F(b.Height)}\">\n");
         sb.Append("  <g fill=\"none\" stroke=\"#000000\">\n");
 
+        // 彩色平面（背景填充）
+        foreach (ColorPlanTriangle t in dto.ColorPlans)
+        {
+            string fill = "#" + t.R.ToString("X2") + t.G.ToString("X2") + t.B.ToString("X2");
+            sb.Append($"  <polygon points=\"{F(Sx(t.P1, minX))},{F(Sy(t.P1, maxY))} {F(Sx(t.P2, minX))},{F(Sy(t.P2, maxY))} {F(Sx(t.P3, minX))},{F(Sy(t.P3, maxY))}\" ")
+              .Append($"fill=\"{fill}\" fill-opacity=\"{F(t.A / 255f)}\" stroke=\"none\"/>\n");
+        }
+
         foreach (ExportPolylineDto p in dto.Polylines)
         {
             var d = new StringBuilder();

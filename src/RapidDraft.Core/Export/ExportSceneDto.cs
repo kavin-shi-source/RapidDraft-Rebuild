@@ -19,6 +19,8 @@ public sealed class ExportSceneDto
 
     public List<ExportPolylineDto> Polylines { get; } = new List<ExportPolylineDto>();
 
+    public List<ColorPlanTriangle> ColorPlans { get; } = new List<ColorPlanTriangle>();
+
     public List<DimensionGeometry> Dimensions { get; } = new List<DimensionGeometry>();
 
     public List<TextItem> Texts { get; } = new List<TextItem>();
@@ -40,6 +42,10 @@ public sealed class ExportSceneDto
         IReadOnlyList<ExportLayerInfo>? layers = null)
     {
         var dto = new ExportSceneDto { Bounds = model.Bounds };
+        foreach (ColorPlanTriangle t in model.ColorPlans)
+        {
+            dto.ColorPlans.Add(t);
+        }
         foreach (RenderPolyline rp in model.Polylines)
         {
             ExportLayerInfo? layer = ResolveLayer(rp, scene, layers);

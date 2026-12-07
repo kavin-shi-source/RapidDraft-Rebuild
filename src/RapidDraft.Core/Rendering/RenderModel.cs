@@ -9,6 +9,9 @@ public sealed class RenderModel
 {
     public List<RenderPolyline> Polylines { get; } = new List<RenderPolyline>();
 
+    /// <summary>彩色平面三角形（顶视图投影）。</summary>
+    public List<ColorPlanTriangle> ColorPlans { get; } = new List<ColorPlanTriangle>();
+
     /// <summary>全部轮廓的总包围盒；空文档为 <see cref="RectangleF.Empty"/>。</summary>
     public RectangleF Bounds { get; private set; } = RectangleF.Empty;
 
@@ -18,6 +21,23 @@ public sealed class RenderModel
         bool hasBounds = false;
         float minX = 0, minY = 0, maxX = 0, maxY = 0;
 
+        void Include(PointF p)
+        {
+            if (!hasBounds)
+            {
+                minX = maxX = p.X;
+                minY = maxY = p.Y;
+                hasBounds = true;
+            }
+            else
+            {
+                minX = Math.Min(minX, p.X);
+                minY = Math.Min(minY, p.Y);
+                maxX = Math.Max(maxX, p.X);
+                maxY = Math.Max(maxY, p.Y);
+            }
+        }
+
         foreach (ContourPolyline poly in document.Polylines)
         {
             List<PointF> pts = Polyline.Normalize(poly.Points, poly.Closed);
@@ -25,7 +45,6 @@ public sealed class RenderModel
             {
                 continue;
             }
-
             model.Polylines.Add(new RenderPolyline
             {
                 ObjectId = poly.ObjectId,
@@ -34,22 +53,20 @@ public sealed class RenderModel
                 HiddenLine = poly.HiddenLine,
                 Points = pts
             });
-
             foreach (PointF p in pts)
             {
-                if (!hasBounds)
-                {
-                    minX = maxX = p.X;
-                    minY = maxY = p.Y;
-                    hasBounds = true;
-                }
-                else
-                {
-                    minX = Math.Min(minX, p.X);
-                    minY = Math.Min(minY, p.Y);
-                    maxX = Math.Max(maxX, p.X);
-                    maxY = Math.Max(maxY, p.Y);
-                }
+                Include(p);
+            }
+        }
+
+        foreach (ColorPlanAsset asset in document.ColorPlanAssets)
+        {
+            foreach (ColorPlanTriangle t in ColorPlan2D.Build(asset))
+            {
+                model.ColorPlans.Add(t);
+                Include(t.P1);
+                Include(t.P2);
+                Include(t.P3);
             }
         }
 
