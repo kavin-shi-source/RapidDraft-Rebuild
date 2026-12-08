@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <Resource Include="Assets\3AD.ico" />
+    <Resource Include="Assets\3AD.png" />
+    <Compile Include="..\Shared\WindowBranding.cs" Link="WindowBranding.cs" />
   </ItemGroup>
   <PropertyGroup>
     <ApplicationIcon>Assets\3AD.ico</ApplicationIcon>

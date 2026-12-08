@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        RapidDraft.Branding.WindowBranding.TryApply(this);
         Canvas.SetAppearance(AppConfiguration.ReadJson<AppearanceSettings>("appearance.json"));
         _dimensionStyle = AppConfiguration.ReadJson<DimensionStyle>("dimension-style.json");
         if (!_dimensionStyle.IsValid()) _dimensionStyle = new DimensionStyle();
@@ -49,6 +50,7 @@ public partial class MainWindow : Window
 
     internal void VerifyStartupCommands()
     {
+        RapidDraft.Branding.WindowBranding.VerifyAssets(this);
         if (!IsLoaded || !IsEnabled || !DrawLineButton.IsEnabled)
             throw new InvalidOperationException("Main window or drawing command is not enabled.");
         DrawLineButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, DrawLineButton));
