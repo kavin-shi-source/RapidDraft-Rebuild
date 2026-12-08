@@ -11,6 +11,11 @@ assert (payload / "Scripts/RapidDraft/RapidDraft.Main.ms").is_file()
 macro = (payload / "UserMacros/RapidDraft-RapidDraft.mcr").read_text(encoding="utf-8-sig")
 assert "kavin_shi‘s 施工图绘制系统" in macro
 assert 'icon:#("Kavin3AD", 1)' in macro
+assert "on execute do" in macro and "getDir #maxRoot" in macro
+main = (payload / "Scripts/RapidDraft/RapidDraft.Main.ms").read_text(encoding="utf-8-sig")
+assert "getSourceFileName()" in main
+assert "if not doesFileExist exePath" in main
+assert "3AD-startup.log" in main
 for size, height in ((16, 15), (24, 24)):
     for variant, bpp in (("i", 24), ("a", 8)):
         bmp = (payload / f"UserIcons/Kavin3AD_{size}{variant}.bmp").read_bytes()

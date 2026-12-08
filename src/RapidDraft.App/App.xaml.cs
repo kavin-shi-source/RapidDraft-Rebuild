@@ -22,6 +22,42 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        DispatcherUnhandledException += (_, args) => TraceStartup("Unhandled UI exception: " + args.Exception);
+        TraceStartup("Startup: " + string.Join(" ", e.Args));
+        try
+        {
+            await StartAsync(e);
+        }
+        catch (Exception ex)
+        {
+            TraceStartup("Startup failed: " + ex);
+            if (!e.Args.Contains("--startup-smoke"))
+                MessageBox.Show("3AD 启动失败：" + ex.Message + "\n诊断日志：" + StartupLog, "3AD", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+        }
+    }
+
+    private static string StartupLog => Path.Combine(Path.GetTempPath(), "3AD-startup.log");
+
+    private static void TraceStartup(string message)
+    {
+        try { File.AppendAllText(StartupLog, $"{DateTimeOffset.Now:O} [{Environment.ProcessId}] {message}{Environment.NewLine}"); }
+        catch { /* Logging must never prevent startup. */ }
+    }
+
+    private async Task StartAsync(StartupEventArgs e)
+    {
+        if (e.Args.Length == 2 && e.Args[0] == "--startup-smoke")
+        {
+            var smokeWindow = new MainWindow();
+            MainWindow = smokeWindow;
+            smokeWindow.Show();
+            await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            smokeWindow.VerifyStartupCommands();
+            File.WriteAllText(e.Args[1], "OK: WPF window loaded and drawing button executed.");
+            Shutdown(0);
+            return;
+        }
 
         // 无头导出：RapidDraft.App --export <json路径> <输出目录>
         if (e.Args.Length >= 3 && e.Args[0] == "--export")
@@ -58,15 +94,18 @@ public partial class App : Application
                 }
                 catch(Exception ex)
                 {
+                    TraceStartup("Reload notification failed: " + ex);
                     MessageBox.Show("无法通知现有窗口，请关闭旧窗口后重新从 Max 启动： "+ex.Message,"3AD");
                     Shutdown(1);
                 }
                 return;
             }
 
+            TraceStartup("Creating mesh window");
             var meshWindow=new MainWindow();
             MainWindow=meshWindow;
             meshWindow.Show();
+            TraceStartup("Mesh window shown");
             _=RunReloadServer(_shutdown.Token);
             await LoadMeshAsync(meshWindow,e.Args[1],_shutdown.Token);
             return;
@@ -111,6 +150,7 @@ public partial class App : Application
         try
         {
             await _importGate.WaitAsync(token);entered=true;
+            TraceStartup("Reading mesh: " + path);
             window.SetImportStatus("正在读取 Max 网格…");
             var input=await Task.Run(()=>{
                 var meshes=RawMeshReader.Read(path,out string? view);
@@ -119,9 +159,11 @@ public partial class App : Application
             if(input.Meshes.Count==0||!input.Meshes.Any(obj=>obj.Faces.Count>0))
                 throw new InvalidDataException("没有可投影的网格。");
             if(!window.IsLoaded||token.IsCancellationRequested)return;
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
             window.Activate();
+            TraceStartup("Showing projection options");
             var settings=new ProjectionViewDialog(input.View,window.HasDocument){Owner=window};
-            if(settings.ShowDialog()!=true)return;
+            if(settings.ShowDialog()!=true) { window.SetImportStatus("已取消导入。"); TraceStartup("Projection cancelled"); return; }
             var views=settings.SelectedViews.ToArray();
             bool append=settings.Append,hidden=settings.IncludeHidden;
             double angle=settings.CreaseAngle;
@@ -135,13 +177,15 @@ public partial class App : Application
             finally{window.IsEnabled=true;}
             if(!window.IsLoaded||token.IsCancellationRequested)return;
             if(document.Polylines.Count==0)throw new InvalidDataException("所选视图没有可见轮廓。");
+            TraceStartup($"Projection completed: {document.Polylines.Count} paths");
             if(append&&window.HasDocument)window.AppendProjection(document);
             else window.LoadDocument(document,"3ds Max 网格 · "+string.Join(" / ",views));
         }
         catch(OperationCanceledException)when(token.IsCancellationRequested){}
         catch(Exception ex)
         {
-            if(window.IsLoaded)MessageBox.Show(window,"网格加载失败："+ex.Message,"3AD",MessageBoxButton.OK,MessageBoxImage.Warning);
+            TraceStartup("Mesh load failed: " + ex);
+            if(window.IsLoaded) { window.SetImportStatus("网格加载失败。"); MessageBox.Show(window,"网格加载失败："+ex.Message+"\n诊断日志："+StartupLog,"3AD",MessageBoxButton.OK,MessageBoxImage.Warning); }
         }
         finally
         {

@@ -47,6 +47,20 @@ public partial class MainWindow : Window
         AvoidOverlapToggle.IsChecked = _dimensionStyle.AvoidTextOverlap;
     }
 
+    internal void VerifyStartupCommands()
+    {
+        if (!IsLoaded || !IsEnabled || !DrawLineButton.IsEnabled)
+            throw new InvalidOperationException("Main window or drawing command is not enabled.");
+        DrawLineButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, DrawLineButton));
+        if (!StatusText.Text.StartsWith("直线：", StringComparison.Ordinal))
+            throw new InvalidOperationException("Drawing button did not enter line command: " + StatusText.Text);
+        Canvas.SubmitModelPoint(new PointF(10, 20));
+        Canvas.SubmitModelPoint(new PointF(1010, 20));
+        if (Canvas.EffectiveModel.Polylines.Count != 1)
+            throw new InvalidOperationException("Drawing command failed to create a line.");
+        SelectTool.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, SelectTool));
+    }
+
     private void PopulateAlignCombo()
     {
         (string Label, AlignCommand Cmd)[] items =
@@ -194,7 +208,13 @@ public partial class MainWindow : Window
 
     private void StartDrawingTool(CanvasTool tool)
     {
-        if (!Canvas.CanStartDrawingTool(tool)) { StatusText.Text = "请先选择适合该命令的轮廓；修剪、延伸、拉伸、偏移需要一条独立直线。"; return; }
+        if (!Canvas.CanStartDrawingTool(tool))
+        {
+            string message = tool == CanvasTool.PastePaths ? "请先复制轮廓，再粘贴。" : "请先选择适合该命令的轮廓；修剪、延伸、拉伸、偏移需要一条独立直线。";
+            StatusText.Text = message;
+            MessageBox.Show(this, message, "3AD", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         if (_document == null) LoadDocument(new ContourDocument { Unit = "mm", Source = "手工绘图" }, "空白图纸");
         SetTool(tool);
         Canvas.Focus();

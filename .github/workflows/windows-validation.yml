@@ -54,6 +54,18 @@ jobs:
         with:
           python-version: '3.12'
       - run: python tests/validate_payload.py release-3AD
+      - name: Smoke test packaged desktop executable
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "3AD-smoke.txt"
+          $exe = Join-Path $PWD "release-3AD/payload/Scripts/RapidDraft/RapidDraft.App.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--startup-smoke `"$output`"" -PassThru
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw "3AD startup smoke timed out" }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $output)) {
+            Get-Content (Join-Path $env:TEMP "3AD-startup.log") -ErrorAction SilentlyContinue
+            throw "3AD startup smoke failed: $($p.ExitCode)"
+          }
+          Get-Content $output
       - uses: actions/upload-artifact@v4
         with:
           name: kavin-shi-3AD-Windows-x64

@@ -58,7 +58,7 @@
             <ToolBar Band="1">
                 <Button Content="新建空白图" Click="NewDrawing_Click"/>
                 <Separator/>
-                <Button Content="直线" Tag="DrawLine" Click="DrawingTool_Click"/>
+                <Button x:Name="DrawLineButton" Content="直线" Tag="DrawLine" Click="DrawingTool_Click"/>
                 <Button Content="多段线" Tag="DrawPolyline" Click="DrawingTool_Click"/>
                 <Button Content="闭合折线" Click="ClosePolyline_Click"/>
                 <Button Content="矩形" Tag="DrawRectangle" Click="DrawingTool_Click"/>
