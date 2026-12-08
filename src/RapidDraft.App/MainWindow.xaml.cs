@@ -177,14 +177,14 @@ public partial class MainWindow : Window
         string text = CommandInput.Text;
         CommandInput.Clear();
         if (string.IsNullOrWhiteSpace(text) && Canvas.FinishDrawingPolyline(false)) { e.Handled = true; return; }
-        if (NumericInput.TryParsePoint(text, Canvas.CommandOrigin, out PointF point))
+        if (NumericInput.TryParsePoint(text, Canvas.CommandOrigin, out PointF point) || Canvas.TryDirectionalInput(text, out point))
         {
             Canvas.SubmitModelPoint(point);
             StatusText.Text = $"已输入点：({point.X:0.##}, {point.Y:0.##})";
         }
         else
         {
-            StatusText.Text = "无效坐标输入（支持 x,y / @dx,dy / len<角度）。";
+            StatusText.Text = "无效坐标输入（支持 x,y / @dx,dy / len<角度；直线、折线、移动及复制可输入鼠标方向长度）。";
         }
     }
 
@@ -334,8 +334,16 @@ public partial class MainWindow : Window
             return;
         }
         var file = new ProjectFile { Source = _document, Scene = Canvas.Scene, DimensionStyle = _dimensionStyle };
-        File.WriteAllText(dialog.FileName, ProjectSerializer.Serialize(file));
-        StatusText.Text = "已保存：" + dialog.FileName;
+        try
+        {
+            ProjectSerializer.Save(dialog.FileName, file);
+            StatusText.Text = "已保存：" + dialog.FileName;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "保存失败：" + ex.Message, "kavin_shi‘s 3AD", MessageBoxButton.OK, MessageBoxImage.Error);
+            StatusText.Text = "保存失败，原工程未被直接覆盖。";
+        }
     }
 
     private void OpenProject()

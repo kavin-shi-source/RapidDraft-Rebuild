@@ -33,7 +33,7 @@ public class PdfTests
         dto.Polylines.Add(new ExportPolylineDto
         {
             Points = new() { new(0, 0), new(12000, 0), new(12000, 4000), new(0, 4000) },
-            Closed = true, Width = 0.2f
+            Closed = true, Width = 0.2f, ColorHex = "#FFFFFF"
         });
         var page = PdfPageLayout.Fit(dto);
         Assert.Equal(420f, page.WidthMm);

@@ -18,11 +18,11 @@ public static class PdfRenderer
             ? dto.Frames.Select(frame=>PdfPageLayout.Fit(dto,options,frame.Bounds)).ToList()
             : new List<PdfPageLayout>{PdfPageLayout.Fit(dto,options)};
         using var document=SKDocument.CreatePdf(output);
-        foreach(var page in pages)RenderPage(dto,document,page,options.OnePagePerFrame&&dto.Frames.Count>0);
+        foreach(var page in pages)RenderPage(dto,document,page,options.OnePagePerFrame&&dto.Frames.Count>0,options.MonochromeLines);
         document.Close();
     }
 
-    private static void RenderPage(ExportSceneDto dto,SKDocument document,PdfPageLayout layout,bool clipToFrame)
+    private static void RenderPage(ExportSceneDto dto,SKDocument document,PdfPageLayout layout,bool clipToFrame, bool monochromeLines)
     {
         var b=layout.Bounds;
         float modelToPaper=layout.Scale;
@@ -54,7 +54,7 @@ public static class PdfRenderer
 
             foreach (ExportPolylineDto p in dto.Polylines)
             {
-                DrawPolyline(canvas, p, modelToPaper);
+                DrawPolyline(canvas, p, modelToPaper, monochromeLines);
             }
 
             foreach (DimensionGeometry d in dto.Dimensions)
@@ -78,8 +78,10 @@ public static class PdfRenderer
             foreach (LeaderItem l in dto.Leaders)
             {
                 List<System.Drawing.PointF> pts = l.EffectivePoints;
+                if (pts.Count < 2) continue;
                 DrawPolyline(canvas, pts, thin);
-                canvas.DrawPath(ArrowPath(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), fill);
+                using var arrow = ArrowPath(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l));
+                canvas.DrawPath(arrow, fill);
                 DrawText(canvas, pts[^1].X, pts[^1].Y, l.TextSize, l.Text, 0f);
             }
 
@@ -146,7 +148,7 @@ public static class PdfRenderer
                 DrawPolyline(canvas, dv.DestinationCircle(), detailCircle);
                 foreach (RenderPolyline rp in dv.Content)
                 {
-                    DrawPolyline(canvas, rp.Points, detailContent);
+                    DrawPolyline(canvas, rp.Points, detailContent, rp.Closed);
                 }
             }
         }
@@ -177,7 +179,8 @@ public static class PdfRenderer
         using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = SKColors.Black, IsAntialias = true };
         foreach (List<System.Drawing.PointF> poly in d.Arrows)
         {
-            canvas.DrawPath(PolyPath(poly), fill);
+            using var arrow = PolyPath(poly);
+            canvas.DrawPath(arrow, fill);
         }
         foreach ((System.Drawing.PointF pos, float rot, string text) in d.Texts)
         {
@@ -185,7 +188,7 @@ public static class PdfRenderer
         }
     }
 
-    private static void DrawPolyline(SKCanvas canvas, IReadOnlyList<System.Drawing.PointF> pts, SKPaint paint)
+    private static void DrawPolyline(SKCanvas canvas, IReadOnlyList<System.Drawing.PointF> pts, SKPaint paint, bool closed = false)
     {
         if (pts.Count < 2)
         {
@@ -203,6 +206,7 @@ public static class PdfRenderer
                 path.LineTo(pts[i].X, pts[i].Y);
             }
         }
+        if (closed && pts.Count > 2) path.Close();
         canvas.DrawPath(path, paint);
     }
 
@@ -258,13 +262,16 @@ public static class PdfRenderer
         return path;
     }
 
-    private static SKColor PaperColor(ExportPolylineDto p)
+    private static SKColor PaperColor(ExportPolylineDto p, bool monochrome)
     {
-        ExportLayerInfo.TryRgb(p.ColorHex,out byte r,out byte g,out byte b);
-        return new SKColor(r,g,b,(byte)Math.Clamp(Math.Round(p.Fade*2.55),0,255));
+        ExportLayerInfo.TryRgb(p.ColorHex, out byte r, out byte g, out byte b);
+        // Paper and dark canvas have different backgrounds. Default to black linework;
+        // keep explicit fade and colour-plan fills unchanged.
+        if (monochrome) r = g = b = 0;
+        return new SKColor(r, g, b, (byte)Math.Clamp(Math.Round(p.Fade * 2.55), 0, 255));
     }
 
-    private static void DrawPolyline(SKCanvas canvas, ExportPolylineDto p, float modelToPaper)
+    private static void DrawPolyline(SKCanvas canvas, ExportPolylineDto p, float modelToPaper, bool monochromeLines)
     {
         using var path = new SKPath();
         for (int i = 0; i < p.Points.Count; i++)
@@ -287,7 +294,7 @@ public static class PdfRenderer
         using var paint = new SKPaint
         {
             Style = SKPaintStyle.Stroke,
-            Color = PaperColor(p),
+            Color = PaperColor(p, monochromeLines),
             StrokeWidth = Math.Max(p.Width, 0.18f) / modelToPaper,
             IsAntialias = true,
             StrokeJoin = SKStrokeJoin.Round

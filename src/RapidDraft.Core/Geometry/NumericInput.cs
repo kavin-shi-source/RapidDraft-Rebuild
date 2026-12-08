@@ -65,6 +65,18 @@ public static class NumericInput
         return float.IsFinite(result.X) && float.IsFinite(result.Y);
     }
 
+    /// <summary>Positive distance along an already established pointer direction.</summary>
+    public static bool TryParseDistance(string? text, PointF? origin, PointF pointer, out PointF result)
+    {
+        result = default;
+        if (origin is not PointF a || text == null || !TryParseFloat(text, out float length) || length <= 0) return false;
+        double dx = (double)pointer.X - a.X, dy = (double)pointer.Y - a.Y;
+        double norm = Math.Sqrt(dx * dx + dy * dy);
+        if (!double.IsFinite(norm) || norm <= 1e-6) return false;
+        result = new PointF((float)(a.X + length * dx / norm), (float)(a.Y + length * dy / norm));
+        return float.IsFinite(result.X) && float.IsFinite(result.Y) && result != a;
+    }
+
     private static bool TryParseFloat(string s, out float v)
         => float.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && float.IsFinite(v);
 }

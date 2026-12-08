@@ -2,7 +2,7 @@ using System.Drawing;
 
 namespace RapidDraft.Core.Export;
 
-public sealed record PdfExportOptions(string Paper = "A3", string Orientation = "Auto", float ScaleDenominator = 0, bool OnePagePerFrame = false, float MarginMm = 10);
+public sealed record PdfExportOptions(string Paper = "A3", string Orientation = "Auto", float ScaleDenominator = 0, bool OnePagePerFrame = false, float MarginMm = 10, bool MonochromeLines = true);
 
 /// <summary>Bounded paper size, optional explicit 1:n scale, or centered fit.</summary>
 public readonly record struct PdfPageLayout(RectangleF Bounds, float WidthMm, float HeightMm, float Scale, float OffsetX, float OffsetY)

@@ -18,6 +18,15 @@ public partial class ContourCanvas
 
     public void SetOrtho(bool value) => _orthoEnabled = value;
 
+    public bool TryDirectionalInput(string text, out DrawingPoint point)
+    {
+        point = default;
+        if (_tool is not (CanvasTool.DrawLine or CanvasTool.DrawPolyline or CanvasTool.MovePaths or CanvasTool.CopyPaths)) return false;
+        if (CommandOrigin is not DrawingPoint origin) return false;
+        var direction = _orthoEnabled ? Orthogonal(origin, _dimCursor) : _dimCursor;
+        return NumericInput.TryParseDistance(text, origin, direction, out point);
+    }
+
     public RenderModel EffectiveModel => _model ?? new RenderModel();
 
     private void RefreshGeometry()
