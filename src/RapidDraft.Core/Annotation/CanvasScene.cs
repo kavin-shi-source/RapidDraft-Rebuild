@@ -1,11 +1,20 @@
 using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Hatch;
+using RapidDraft.Core.Rendering;
+using RapidDraft.Core.Export;
 
 namespace RapidDraft.Core.Annotation;
 
 /// <summary>用户在画布上创建的标注内容（区别于从 3ds Max 导入的轮廓几何）。</summary>
 public sealed class CanvasScene
 {
+    // Edits are in laid-out model coordinates. Null is a deletion tombstone.
+    public Dictionary<string, RenderPolyline?> PathEdits { get; set; } = new(StringComparer.Ordinal);
+    public List<RenderPolyline> DrawnPaths { get; set; } = new();
+    public List<ExportLayerInfo> LayerDefinitions { get; set; } = new();
+    public Dictionary<string,string> Groups { get; set; } = new(StringComparer.Ordinal);
+    public bool HasGeometryEdits() => PathEdits.Count != 0 || DrawnPaths.Count != 0;
+
     public List<DimensionItem> Dimensions { get; set; } = new List<DimensionItem>();
 
     public List<TextItem> Texts { get; set; } = new List<TextItem>();
@@ -24,6 +33,10 @@ public sealed class CanvasScene
     public CanvasScene Clone()
     {
         var c = new CanvasScene();
+        foreach (var edit in PathEdits) c.PathEdits[edit.Key] = edit.Value?.Clone();
+        foreach (var path in DrawnPaths) c.DrawnPaths.Add(path.Clone());
+        foreach (var layer in LayerDefinitions)c.LayerDefinitions.Add(layer.Clone());
+        foreach(var entry in Groups)c.Groups[entry.Key]=entry.Value;
         foreach (DimensionItem d in Dimensions) c.Dimensions.Add(d.Clone());
         foreach (TextItem t in Texts) c.Texts.Add(t.Clone());
         foreach (LeaderItem l in Leaders) c.Leaders.Add(l.Clone());

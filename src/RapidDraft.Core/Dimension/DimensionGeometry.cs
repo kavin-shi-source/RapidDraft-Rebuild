@@ -48,14 +48,39 @@ public sealed class DimensionGeometry
 
     public static DimensionGeometry Compute(DimensionItem item, DimensionStyle style)
     {
-        return item.Kind switch
+        var geometry = item.Kind switch
         {
             "Radius" => Radial(item, style),
             "Diameter" => Diameter(item, style),
             "Angle" => Angular(item, style),
             "ArcLength" => ArcLength(item, style),
-            _ => Aligned(item, style)
+            "Horizontal" or "Vertical" or "Aligned" => Aligned(item, style),
+            _ => throw new InvalidDataException("未知标注类型：" + item.Kind)
         };
+        if (item.TextDisplacement is PointF offset && float.IsFinite(offset.X) && float.IsFinite(offset.Y))
+            geometry.DisplaceText(item.Kind, offset);
+        return geometry;
+    }
+
+    /// <summary>Relocate only the label and connect it to its original dimension.</summary>
+    private void DisplaceText(string kind, PointF offset)
+    {
+        if (Texts.Count == 0 || (offset.X == 0 && offset.Y == 0)) return;
+        PointF old = TextPosition;
+        PointF anchor = kind is "Aligned" or "Horizontal" or "Vertical"
+            ? new PointF((Start.X + End.X) / 2f, (Start.Y + End.Y) / 2f) : old;
+        TextPosition = new PointF(old.X + offset.X, old.Y + offset.Y);
+        var t = Texts[0];
+        Texts[0] = (TextPosition, t.Rotation, t.Text);
+        var box = DimensionCollisionLayout.LabelBounds(TextPosition, t.Rotation, t.Text, TextSize, 0f);
+        if (!box.Contains(anchor))
+        {
+            float dx = anchor.X - TextPosition.X, dy = anchor.Y - TextPosition.Y;
+            float tx = Math.Abs(dx) > 1e-6f ? box.Width / (2f * Math.Abs(dx)) : float.PositiveInfinity;
+            float ty = Math.Abs(dy) > 1e-6f ? box.Height / (2f * Math.Abs(dy)) : float.PositiveInfinity;
+            float k = Math.Min(tx, ty);
+            if (k < 1f) Lines.Add((anchor, new PointF(TextPosition.X + dx * k, TextPosition.Y + dy * k)));
+        }
     }
 
     // ---------- 线性（对齐）标注 ----------
@@ -65,6 +90,8 @@ public sealed class DimensionGeometry
         var g = new DimensionGeometry();
         float dx = item.Second.X - item.First.X;
         float dy = item.Second.Y - item.First.Y;
+        if (item.Kind == "Horizontal") dy = 0;
+        if (item.Kind == "Vertical") dx = 0;
         float len = MathF.Sqrt(dx * dx + dy * dy);
 
         g.Dir = len > 1e-6f ? new PointF(dx / len, dy / len) : new PointF(1f, 0f);
@@ -73,37 +100,46 @@ public sealed class DimensionGeometry
 
         float offset = (item.LinePosition.X - item.First.X) * g.Normal.X
                      + (item.LinePosition.Y - item.First.Y) * g.Normal.Y;
+        float secondOffset = (item.LinePosition.X - item.Second.X) * g.Normal.X
+                           + (item.LinePosition.Y - item.Second.Y) * g.Normal.Y;
         float sign = offset >= 0f ? 1f : -1f;
+        float secondSign = secondOffset >= 0f ? 1f : -1f;
 
         g.Start = new PointF(item.First.X + g.Normal.X * offset, item.First.Y + g.Normal.Y * offset);
-        g.End = new PointF(item.Second.X + g.Normal.X * offset, item.Second.Y + g.Normal.Y * offset);
+        g.End = new PointF(item.Second.X + g.Normal.X * secondOffset, item.Second.Y + g.Normal.Y * secondOffset);
 
         float origin = sign * style.OriginOffset;
         float beyond = sign * style.ExtensionBeyond;
         g.Ext1Start = new PointF(item.First.X + g.Normal.X * origin, item.First.Y + g.Normal.Y * origin);
         g.Ext1End = new PointF(g.Start.X + g.Normal.X * beyond, g.Start.Y + g.Normal.Y * beyond);
-        g.Ext2Start = new PointF(item.Second.X + g.Normal.X * origin, item.Second.Y + g.Normal.Y * origin);
-        g.Ext2End = new PointF(g.End.X + g.Normal.X * beyond, g.End.Y + g.Normal.Y * beyond);
+        float secondOrigin = secondSign * style.OriginOffset;
+        float secondBeyond = secondSign * style.ExtensionBeyond;
+        g.Ext2Start = new PointF(item.Second.X + g.Normal.X * secondOrigin, item.Second.Y + g.Normal.Y * secondOrigin);
+        g.Ext2End = new PointF(g.End.X + g.Normal.X * secondBeyond, g.End.Y + g.Normal.Y * secondBeyond);
 
         float midX = (g.Start.X + g.End.X) / 2f;
         float midY = (g.Start.Y + g.End.Y) / 2f;
-        float textOffset = g.TextSize * 0.29f; // ≈ 40 * (Size/140)，文字沿法向偏移、远离放置点
+        g.TextSize = item.TextSize;
+        // TextPosition is the center in every renderer. Reserve half a text height
+        // plus clearance; for short spans also clear the extension-line ends.
+        float textOffset = g.TextSize * Math.Clamp(style.TextGapFactor,0.65f,10f);
+        g.Text = ResolveText(item, FormatLength(g.Value,style));
+        float estimatedWidth = g.Text.Length * g.TextSize;
+        if (len < estimatedWidth + 2f * g.TextSize)
+            textOffset += Math.Max(0f, style.ExtensionBeyond);
         g.TextPosition = new PointF(midX + g.Normal.X * sign * textOffset, midY + g.Normal.Y * sign * textOffset);
         g.TextRotation = NormalizeTextAngle(MathF.Atan2(g.Dir.Y, g.Dir.X));
-        g.TextSize = item.TextSize;
-        g.ArrowSize = item.TextSize * 0.7f;
-        g.Text = item.UserText ?? (g.Value.ToString("0", CultureInfo.InvariantCulture)
-                                   + (style.ShowUnit ? " mm" : ""));
+        g.ArrowSize = Math.Min(ArrowSizeFor(item,style), len * 0.45f);
 
         g.Lines.Add((g.Ext1Start, g.Ext1End));
         g.Lines.Add((g.Ext2Start, g.Ext2End));
         // 尺寸线两端各退一个箭头长（对齐原版 DimensionLineStart）
-        float arrowLen = g.ArrowSize;
+        float arrowLen = style.ArrowType == 0 ? g.ArrowSize : 0f;
         var lineStart = new PointF(g.Start.X + g.Dir.X * arrowLen, g.Start.Y + g.Dir.Y * arrowLen);
         var lineEnd = new PointF(g.End.X - g.Dir.X * arrowLen, g.End.Y - g.Dir.Y * arrowLen);
         g.Lines.Add((lineStart, lineEnd));
-        g.Arrows.Add(FilledArrow(g.Start, g.Dir, g.ArrowSize));
-        g.Arrows.Add(FilledArrow(g.End, new PointF(-g.Dir.X, -g.Dir.Y), g.ArrowSize));
+        AddMarker(g,g.Start,g.Dir,g.ArrowSize,style);
+        AddMarker(g,g.End,new PointF(-g.Dir.X,-g.Dir.Y),g.ArrowSize,style);
         g.Texts.Add((g.TextPosition, g.TextRotation, g.Text));
         return g;
     }
@@ -114,11 +150,10 @@ public sealed class DimensionGeometry
     {
         var g = new DimensionGeometry();
         g.TextSize = item.TextSize;
-        g.ArrowSize = item.TextSize * 0.7f;
+        g.ArrowSize = ArrowSizeFor(item,style);
         float r = Circle3.Distance(item.First, item.Second);
         g.Value = r;
-        g.Text = item.UserText ?? ("R" + r.ToString("0", CultureInfo.InvariantCulture)
-                                   + (style.ShowUnit ? " mm" : ""));
+        g.Text = ResolveText(item,"R"+FormatLength(r,style));
 
         PointF dir = Normalize(new PointF(item.Second.X - item.First.X, item.Second.Y - item.First.Y));
 
@@ -128,7 +163,7 @@ public sealed class DimensionGeometry
         g.Lines.Add((new PointF(item.First.X, item.First.Y - cross), new PointF(item.First.X, item.First.Y + cross)));
 
         g.Lines.Add((item.First, item.Second));
-        g.Arrows.Add(FilledArrow(item.Second, new PointF(-dir.X, -dir.Y), g.ArrowSize));
+        AddMarker(g,item.Second,new PointF(-dir.X,-dir.Y),g.ArrowSize,style);
 
         var textPoint = new PointF(item.Second.X + dir.X * g.TextSize * 0.4f, item.Second.Y + dir.Y * g.TextSize * 0.4f);
         g.TextPosition = textPoint;
@@ -143,11 +178,10 @@ public sealed class DimensionGeometry
     {
         var g = new DimensionGeometry();
         g.TextSize = item.TextSize;
-        g.ArrowSize = item.TextSize * 0.7f;
+        g.ArrowSize = ArrowSizeFor(item,style);
         float r = Circle3.Distance(item.First, item.Second);
         g.Value = 2f * r;
-        g.Text = item.UserText ?? ("⌀" + (2f * r).ToString("0", CultureInfo.InvariantCulture)
-                                   + (style.ShowUnit ? " mm" : ""));
+        g.Text = ResolveText(item,"⌀"+FormatLength(2f*r,style));
 
         PointF dir = Normalize(new PointF(item.Second.X - item.First.X, item.Second.Y - item.First.Y));
         var opposite = new PointF(item.First.X - dir.X * r, item.First.Y - dir.Y * r);
@@ -158,8 +192,8 @@ public sealed class DimensionGeometry
         g.Lines.Add((new PointF(item.First.X, item.First.Y - cross), new PointF(item.First.X, item.First.Y + cross)));
 
         g.Lines.Add((opposite, item.Second));
-        g.Arrows.Add(FilledArrow(item.Second, new PointF(-dir.X, -dir.Y), g.ArrowSize));
-        g.Arrows.Add(FilledArrow(opposite, dir, g.ArrowSize));
+        AddMarker(g,item.Second,new PointF(-dir.X,-dir.Y),g.ArrowSize,style);
+        AddMarker(g,opposite,dir,g.ArrowSize,style);
 
         var textPoint = new PointF(item.Second.X + dir.X * g.TextSize * 0.4f, item.Second.Y + dir.Y * g.TextSize * 0.4f);
         g.TextPosition = textPoint;
@@ -174,13 +208,16 @@ public sealed class DimensionGeometry
     {
         var g = new DimensionGeometry();
         g.TextSize = item.TextSize;
-        g.ArrowSize = item.TextSize * 0.7f;
+        g.ArrowSize = ArrowSizeFor(item,style);
         float rad = AngleMath.Between(item.First, item.Second, item.Third);
         float deg = AngleMath.ToDegrees(rad);
         g.Value = deg;
-        g.Text = item.UserText ?? (deg.ToString("0", CultureInfo.InvariantCulture) + "°");
+        g.Text = ResolveText(item, FormatNumber(deg,style)+"°");
 
-        float ext = item.TextSize;
+        float radius = item.AngularPlacement is PointF placement
+            ? Circle3.Distance(item.First, placement) : item.TextSize * 0.5f;
+        radius = Math.Max(radius, 0.001f);
+        float ext = radius + Math.Max(0, style.ExtensionBeyond);
         PointF d1 = Normalize(new PointF(item.Second.X - item.First.X, item.Second.Y - item.First.Y));
         PointF d2 = Normalize(new PointF(item.Third.X - item.First.X, item.Third.Y - item.First.Y));
         var e1 = new PointF(item.First.X + d1.X * ext, item.First.Y + d1.Y * ext);
@@ -194,11 +231,13 @@ public sealed class DimensionGeometry
         float diff = Circle3.Normalize(a2 - a1);
         bool ccw = diff <= MathF.PI;
         float sweep = ccw ? diff : MathF.Tau - diff;
-        float rArc = ext * 0.5f;
-        g.Arcs.Add(Circle3.SampleArc(item.First, rArc, a1, ccw ? sweep : -sweep, 24));
+        float signedSweep = ccw ? sweep : -sweep;
+        var arc = Circle3.SampleArc(item.First, radius, a1, signedSweep, 48);
+        g.Arcs.Add(arc);
+        AddArcArrows(g,item.First,arc[0],arc[^1],signedSweep,radius,style);
 
         float midA = a1 + (ccw ? sweep / 2f : -sweep / 2f);
-        var textPoint = new PointF(item.First.X + MathF.Cos(midA) * ext * 1.3f, item.First.Y + MathF.Sin(midA) * ext * 1.3f);
+        var textPoint = new PointF(item.First.X + MathF.Cos(midA) * (radius + g.TextSize * 0.6f), item.First.Y + MathF.Sin(midA) * (radius + g.TextSize * 0.6f));
         g.TextPosition = textPoint;
         g.TextRotation = 0f;
         g.Texts.Add((textPoint, 0f, g.Text));
@@ -211,7 +250,7 @@ public sealed class DimensionGeometry
     {
         var g = new DimensionGeometry();
         g.TextSize = item.TextSize;
-        g.ArrowSize = item.TextSize * 0.7f;
+        g.ArrowSize = ArrowSizeFor(item,style);
         g.Text = item.UserText ?? "";
         g.Value = 0f;
 
@@ -223,16 +262,13 @@ public sealed class DimensionGeometry
             float sweep = Circle3.SweepThrough(a0, a2, a1);
             float len = radius * Math.Abs(sweep);
             g.Value = len;
-            g.Text = item.UserText ?? ("⌒" + len.ToString("0", CultureInfo.InvariantCulture)
-                                       + (style.ShowUnit ? " mm" : ""));
+            g.Text = ResolveText(item,"⌒"+FormatLength(len,style));
 
             g.Lines.Add((center, item.First));
             g.Lines.Add((center, item.Third));
             g.Arcs.Add(Circle3.SampleArc(center, radius, a0, sweep, 48));
 
-            PointF dirAtEnd = Normalize(new PointF(item.Third.X - center.X, item.Third.Y - center.Y));
-            g.Arrows.Add(FilledArrow(item.Third, new PointF(-dirAtEnd.Y, dirAtEnd.X), g.ArrowSize));
-            g.Arrows.Add(FilledArrow(item.First, new PointF(dirAtEnd.Y, -dirAtEnd.X), g.ArrowSize));
+            AddArcArrows(g,center,item.First,item.Third,sweep,radius,style);
 
             g.TextPosition = item.Second;
             g.TextRotation = 0f;
@@ -240,6 +276,52 @@ public sealed class DimensionGeometry
         }
         return g;
     }
+
+    private static void AddArcArrows(DimensionGeometry g, PointF center, PointF start, PointF end, float sweep, float radius, DimensionStyle style)
+    {
+        if (Math.Abs(sweep) <= 1e-6f) return;
+        float sign = MathF.Sign(sweep);
+        PointF a = Normalize(new PointF(start.X - center.X, start.Y - center.Y));
+        PointF b = Normalize(new PointF(end.X - center.X, end.Y - center.Y));
+        float size = Math.Min(g.ArrowSize, Math.Min(radius * 0.5f, radius * Math.Abs(sweep) * 0.4f));
+        AddMarker(g,start,new PointF(-a.Y*sign,a.X*sign),size,style);
+        AddMarker(g,end,new PointF(b.Y*sign,-b.X*sign),size,style);
+    }
+
+    private static float ArrowSizeFor(DimensionItem item,DimensionStyle style) =>
+        style.ArrowSize>0 && float.IsFinite(style.ArrowSize) ? style.ArrowSize : item.TextSize*0.7f;
+
+    private static string FormatNumber(float value,DimensionStyle style) =>
+        value.ToString("F"+Math.Clamp(style.Precision,0,6),CultureInfo.InvariantCulture);
+
+    private static string FormatLength(float mm,DimensionStyle style)
+    {
+        string unit=style.DisplayUnit is "cm" or "m" ? style.DisplayUnit : "mm";
+        float factor=unit=="m"?1000f:unit=="cm"?10f:1f;
+        return FormatNumber(mm/factor,style)+(style.ShowUnit?" "+unit:"");
+    }
+
+    private static void AddMarker(DimensionGeometry g,PointF tip,PointF dir,float size,DimensionStyle style)
+    {
+        if(size<=0)return;
+        if(style.ArrowType==1)
+        {
+            // Triangulated disc: the existing CAD SOLID writer consumes triangles.
+            float radius=size*0.35f;
+            var ring=Circle3.SampleArc(tip,radius,0,MathF.Tau,16);
+            for(int i=0;i<ring.Count-1;i++)g.Arrows.Add(new List<PointF>{tip,ring[i],ring[i+1]});
+        }
+        else if(style.ArrowType==2)
+        {
+            var tick=Normalize(new PointF(dir.X-dir.Y,dir.Y+dir.X));
+            g.Lines.Add((new PointF(tip.X-tick.X*size/2,tip.Y-tick.Y*size/2),
+                new PointF(tip.X+tick.X*size/2,tip.Y+tick.Y*size/2)));
+        }
+        else g.Arrows.Add(FilledArrow(tip,dir,size));
+    }
+
+    private static string ResolveText(DimensionItem item, string measured) =>
+        string.IsNullOrWhiteSpace(item.UserText) ? measured : item.UserText.Replace("<>", measured, StringComparison.Ordinal);
 
     private static PointF Normalize(PointF v)
     {

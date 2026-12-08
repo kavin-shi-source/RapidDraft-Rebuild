@@ -14,6 +14,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        RapidDraft.Branding.WindowBranding.TryApply(this);
         Loaded += (_, _) => Refresh();
     }
 

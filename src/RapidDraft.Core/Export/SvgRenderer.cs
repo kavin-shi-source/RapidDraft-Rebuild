@@ -17,7 +17,7 @@ public static class SvgRenderer
 
     public static string Render(ExportSceneDto dto)
     {
-        var b = dto.Bounds;
+        var b = dto.BoundsIncludingDimensions();
         float minX = b.Left;
         float maxY = b.Bottom;
 
@@ -54,6 +54,8 @@ public static class SvgRenderer
             {
                 sb.Append(" stroke-dasharray=\"").Append(F(p.Width * 2f)).Append(',').Append(F(p.Width * 1.5f)).Append('"');
             }
+            if(ExportLayerInfo.TryRgb(p.ColorHex,out _,out _,out _))sb.Append(" stroke=\"").Append(p.ColorHex).Append('"');
+            if(p.Fade<100)sb.Append(" stroke-opacity=\"").Append(F(Math.Clamp(p.Fade/100f,0,1))).Append('"');
             sb.Append("/>\n");
         }
 
@@ -103,6 +105,17 @@ public static class SvgRenderer
         sb.Append("  <g fill=\"none\" stroke=\"#808080\">\n");
         foreach (HatchItem h in dto.Hatches)
         {
+            if(h.IsSolid)
+            {
+                var d=new StringBuilder();
+                foreach(var ring in new[]{h.Region}.Concat(h.Holes))
+                {
+                    for(int i=0;i<ring.Count;i++)d.Append(i==0?"M ":"L ").Append(F(Sx(ring[i],minX))).Append(' ').Append(F(Sy(ring[i],maxY))).Append(' ');
+                    d.Append("Z ");
+                }
+                sb.Append("    <path d=\"").Append(d).Append("\" fill=\"#808080\" fill-rule=\"evenodd\" stroke=\"none\"/>\n");
+                continue;
+            }
             foreach (HatchSegment s in h.Segments(1f))
             {
                 sb.Append(Line(s.A, s.B, minX, maxY));
@@ -115,17 +128,19 @@ public static class SvgRenderer
         {
             sb.Append($"  <rect x=\"{F(f.Bounds.Left - minX)}\" y=\"{F(maxY - f.Bounds.Bottom)}\" ")
               .Append($"width=\"{F(f.Bounds.Width)}\" height=\"{F(f.Bounds.Height)}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.5\"/>\n");
-            var tb = FrameGeometry.TitleBlock(f.Bounds);
+            var title = FrameGeometry.Layout(f);
+            var tb = title.Bounds;
             sb.Append($"  <rect x=\"{F(tb.Left - minX)}\" y=\"{F(maxY - tb.Bottom)}\" ")
               .Append($"width=\"{F(tb.Width)}\" height=\"{F(tb.Height)}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.3\"/>\n");
-            var center = new System.Drawing.PointF(tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f);
-            sb.Append(Text(center, 0f, f.Title, FrameGeometry.TitleTextSize(tb), minX, maxY));
+            foreach (var line in title.Lines) sb.Append(Line(line.A,line.B,minX,maxY));
+            foreach (var label in title.Labels) sb.Append(Text(label.Position,0f,label.Text,label.Size,minX,maxY));
         }
 
         // 局部详图：圆 + 放大内容
         foreach (DetailViewItem dv in dto.DetailViews)
         {
             sb.Append(Polyline(dv.DestinationCircle(), minX, maxY));
+            if(dv.Caption.Length>0) sb.Append(Text(dv.CaptionPosition,0f,dv.Caption,dv.CaptionSize,minX,maxY));
             foreach (RenderPolyline rp in dv.Content)
             {
                 var d = new StringBuilder();
@@ -187,7 +202,7 @@ public static class SvgRenderer
         float x = Sx(pos, minX);
         float y = Sy(pos, maxY);
         float deg = -rotation * 180f / MathF.PI;
-        return $"    <text x=\"{F(x)}\" y=\"{F(y)}\" font-size=\"{F(size)}\" " +
+        return $"    <text x=\"{F(x)}\" y=\"{F(y)}\" font-size=\"{F(size)}\" font-family=\"{DrawingTypography.SvgFontFamilies}\" " +
                $"text-anchor=\"middle\" dominant-baseline=\"central\" transform=\"rotate({F(deg)} {F(x)} {F(y)})\">{Escape(value)}</text>\n";
     }
 

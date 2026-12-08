@@ -8,6 +8,9 @@ public sealed class HatchItem
     public string Id { get; set; } = "";
 
     public List<PointF> Region { get; set; } = new List<PointF>();
+    public List<List<PointF>> Holes { get; set; } = new();
+    public bool IsSolid => string.Equals(Pattern.Name,"Solid",StringComparison.OrdinalIgnoreCase);
+    public bool Contains(PointF p)=>RapidDraft.Core.Geometry.Polygon.Contains(Region,p)&&!Holes.Any(h=>RapidDraft.Core.Geometry.Polygon.Contains(h,p));
 
     public PatPattern Pattern { get; set; } = PatHatchPatterns.Cross(100f);
 
@@ -20,13 +23,14 @@ public sealed class HatchItem
     public List<HatchSegment> Segments(float defaultScale)
     {
         float s = Scale > 0f ? Scale : defaultScale;
-        return HatchFill.Generate(Pattern, Region, s, Rotation, Origin);
+        return HatchFill.Generate(Pattern, Region, s, Rotation, Origin,Holes);
     }
 
     public HatchItem Clone() => new HatchItem
     {
         Id = Id,
         Region = new List<PointF>(Region),
+        Holes=Holes.Select(h=>new List<PointF>(h)).ToList(),
         Pattern = Pattern.Clone(),
         Scale = Scale,
         Rotation = Rotation,
@@ -39,6 +43,7 @@ public sealed class HatchItem
         {
             Region[i] = new PointF(Region[i].X + dx, Region[i].Y + dy);
         }
+        foreach(var hole in Holes)for(int i=0;i<hole.Count;i++)hole[i]=new PointF(hole[i].X+dx,hole[i].Y+dy);
         Origin = new PointF(Origin.X + dx, Origin.Y + dy);
     }
 }

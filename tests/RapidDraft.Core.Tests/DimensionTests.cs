@@ -26,7 +26,7 @@ public class DimensionTests
         Assert.Equal("100 mm", g.Text);
         Assert.True(Close(0, g.Start.X) && Close(50, g.Start.Y));
         Assert.True(Close(100, g.End.X) && Close(50, g.End.Y));
-        Assert.True(Close(50, g.TextPosition.X) && Close(50, g.TextPosition.Y));
+        Assert.True(Close(50, g.TextPosition.X) && Close(50 + item.TextSize * 0.8f + Style.ExtensionBeyond, g.TextPosition.Y));
         Assert.True(Close(0, g.TextRotation));          // 水平
     }
 
@@ -80,5 +80,19 @@ public class DimensionTests
         var poly = DimensionGeometry.FilledArrow(new PointF(0, 0), new PointF(1, 0), 10f);
         Assert.Equal(3, poly.Count);
         Assert.Equal(new PointF(0, 0), poly[0]);
+    }
+    [Theory]
+    [InlineData("Horizontal", 60f)]
+    [InlineData("Vertical", 140f)]
+    [InlineData("Aligned", 300f)]
+    public void TextCenterClearsDimensionLine(string kind, float size)
+    {
+        var item = new DimensionItem { Kind = kind, First = new(0, 0), Second = new(4000, 3000),
+            LinePosition = new(6000, 5000), TextSize = size };
+        var geometry = DimensionGeometry.Compute(item, Style);
+        float distance = Math.Abs((geometry.TextPosition.X - geometry.Start.X) * geometry.Normal.X +
+            (geometry.TextPosition.Y - geometry.Start.Y) * geometry.Normal.Y);
+        Assert.True(distance >= size * 0.79f);
+        Assert.Equal(size, geometry.TextSize);
     }
 }

@@ -69,4 +69,24 @@ public class ProjectSerializerTests
 
         Assert.Equal("thick", back.Scene.LayerAssignments["o1"]);
     }
+    [Fact]
+    public void AtomicSaveReplacesExistingFileAndPreservesItOnSerializationFailure()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "3AD-save-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "test.rdproj");
+        try
+        {
+            ProjectSerializer.Save(path, new ProjectFile { Source = new ContourDocument { Unit = "mm" } });
+            string original = File.ReadAllText(path);
+            var invalid = new ProjectFile();
+            invalid.Scene.Dimensions.Add(new DimensionItem { TextSize = float.NaN });
+            Assert.ThrowsAny<Exception>(() => ProjectSerializer.Save(path, invalid));
+            Assert.Equal(original, File.ReadAllText(path));
+            ProjectSerializer.Save(path, new ProjectFile { Source = new ContourDocument { Unit = "mm", Source = "updated" } });
+            Assert.Equal("updated", ProjectSerializer.Deserialize(File.ReadAllText(path)).Source.Source);
+            Assert.Single(Directory.GetFiles(directory));
+        }
+        finally { Directory.Delete(directory, true); }
+    }
 }

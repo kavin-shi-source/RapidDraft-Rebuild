@@ -4,7 +4,15 @@
     <ProjectReference Include="..\RapidDraft.Installer.Core\RapidDraft.Installer.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Resource Include="Assets\3AD.ico" />
+    <Resource Include="Assets\3AD.png" />
+    <Compile Include="..\Shared\WindowBranding.cs" Link="WindowBranding.cs" />
+  </ItemGroup>
   <PropertyGroup>
+    <ApplicationIcon>Assets\3AD.ico</ApplicationIcon>
+    <Product>kavin_shi‘s 3AD</Product>
+    <Description>kavin_shi‘s 施工图绘制系统</Description>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>

@@ -1,0 +1,89 @@
+name: Windows validation
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tests/validate_branding.py
+      - run: dotnet restore RapidDraft.sln
+      - run: dotnet build RapidDraft.sln --configuration Release --no-restore
+      - run: dotnet test RapidDraft.sln --configuration Release --no-build --logger "trx"
+        env:
+          RAPIDDRAFT_DXF_TEST_ARTIFACTS: ${{ github.workspace }}/dxf-validation
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ezdxf==1.4.4
+      - run: python tests/validate_dxf.py dxf-validation/roundtrip.dxf
+      - run: python -m pip install pymupdf==1.26.7
+      - run: python tests/validate_pdf.py dxf-validation/large-stage.pdf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: |
+            **/TestResults/*.trx
+            dxf-validation/*.dxf
+            dxf-validation/*.pdf
+  package:
+    needs: build-and-test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build 3AD installer payload
+        shell: pwsh
+        run: ./deploy/build-payload.ps1
+      - name: Publish installer
+        shell: pwsh
+        run: |
+          dotnet publish src/RapidDraft.Installer/RapidDraft.Installer.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o release-3AD
+          if ($LASTEXITCODE -ne 0) { throw 'Installer publish failed' }
+          Copy-Item payload release-3AD/payload -Recurse -Force
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tests/validate_payload.py release-3AD
+      - name: Smoke test packaged desktop executable
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "3AD-smoke.txt"
+          $exe = Join-Path $PWD "release-3AD/payload/Scripts/RapidDraft/RapidDraft.App.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--startup-smoke `"$output`"" -PassThru
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw "3AD startup smoke timed out" }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $output)) {
+            Get-Content (Join-Path $env:TEMP "3AD-startup.log") -ErrorAction SilentlyContinue
+            throw "3AD startup smoke failed: $($p.ExitCode)"
+          }
+          Get-Content $output
+      - name: Smoke test packaged installer window
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "3AD-installer-smoke.txt"
+          $exe = Join-Path $PWD "release-3AD/RapidDraft.Installer.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--startup-smoke `"$output`"" -PassThru
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw "3AD installer smoke timed out" }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $output)) {
+            Get-Content (Join-Path $env:TEMP "3AD-startup.log") -ErrorAction SilentlyContinue
+            throw "3AD installer smoke failed: $($p.ExitCode)"
+          }
+          Get-Content $output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kavin-shi-3AD-Windows-x64
+          path: release-3AD/
+          if-no-files-found: error

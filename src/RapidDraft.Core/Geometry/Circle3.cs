@@ -15,29 +15,23 @@ public static class Circle3
     /// <summary>通过三点拟合外接圆（圆心 + 半径）。三点共线返回 false。</summary>
     public static bool TryFit(PointF a, PointF b, PointF c, out PointF center, out float radius)
     {
-        float d = 2f * (a.X * (b.Y - c.Y) + b.X * (c.Y - a.Y) + c.X * (a.Y - b.Y));
-        if (Math.Abs(d) < 1e-9f)
-        {
-            center = default;
-            radius = 0f;
-            return false;
-        }
-        float a2 = a.X * a.X + a.Y * a.Y;
-        float b2 = b.X * b.X + b.Y * b.Y;
-        float c2 = c.X * c.X + c.Y * c.Y;
-        float cx = (a2 * (b.Y - c.Y) + b2 * (c.Y - a.Y) + c2 * (a.Y - b.Y)) / d;
-        float cy = (a2 * (c.X - b.X) + b2 * (a.X - c.X) + c2 * (b.X - a.X)) / d;
-        center = new PointF(cx, cy);
-        radius = Distance(center, a);
-        return true;
+        double bx=(double)b.X-a.X,by=(double)b.Y-a.Y,cx=(double)c.X-a.X,cy=(double)c.Y-a.Y;
+        double d=2*(bx*cy-by*cx);
+        if (!double.IsFinite(d) || Math.Abs(d)<=1e-12*Math.Max(1,Math.Sqrt((bx*bx+by*by)*(cx*cx+cy*cy))))
+        { center=default;radius=0;return false; }
+        double b2=bx*bx+by*by,c2=cx*cx+cy*cy;
+        double x=(b2*cy-c2*by)/d,y=(bx*c2-cx*b2)/d;
+        center=new PointF((float)(a.X+x),(float)(a.Y+y));
+        radius=(float)Math.Sqrt(x*x+y*y);
+        return float.IsFinite(center.X)&&float.IsFinite(center.Y)&&float.IsFinite(radius)&&radius>0;
     }
 
-    /// <summary>从 start 到 end、经过 mid 的弧所对应的扫角（0..2π，逆时针为正）。</summary>
+    /// <summary>从 start 到 end、经过 mid 的弧所对应的扫角（-2π..2π，逆时针为正）。</summary>
     public static float SweepThrough(float startAngle, float endAngle, float midAngle)
     {
         float ccw = Normalize(endAngle - startAngle);
         float midRel = Normalize(midAngle - startAngle);
-        return midRel <= ccw ? ccw : MathF.Tau - ccw;
+        return midRel <= ccw ? ccw : ccw - MathF.Tau;
     }
 
     public static float Normalize(float angle)

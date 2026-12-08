@@ -1,29 +1,35 @@
-macroScript RapidDraft
+﻿macroScript RapidDraft
 category:"RapidDraft"
 internalCategory:"RapidDraft"
-toolTip:"RapidDraft 施工图绘制系统"
-buttonText:"RapidDraft"
-icon:#("RapidDraft", 1)
+toolTip:"kavin_shi‘s 施工图绘制系统"
+buttonText:"kavin_shi‘s 施工图绘制系统"
+icon:#("Kavin3AD", 1)
 (
     on execute do
     (
-        local installDirectory = (getDir #scripts) + "\\RapidDraft\\"
-        local startupScript = installDirectory + "RapidDraft.Main.ms"
-
-        if not doesFileExist startupScript then
+        format "[3AD] Toolbar command invoked.\n"
+        try
         (
-            messageBox ("找不到 RapidDraft 启动脚本。\n\n请检查安装目录：\n" + installDirectory) title:"RapidDraft"
-        )
-        else
-        (
-            try
+            local installDirectory = (getDir #maxRoot) + "\\scripts\\RapidDraft\\"
+            local startupScript = installDirectory + "RapidDraft.Main.ms"
+            if not doesFileExist startupScript do
             (
+                installDirectory = (getDir #scripts) + "\\RapidDraft\\"
+                startupScript = installDirectory + "RapidDraft.Main.ms"
+            )
+            if not doesFileExist startupScript then
+                messageBox ("找不到 3AD 启动脚本。\n\n" + startupScript) title:"3AD"
+            else
+            (
+                format "[3AD] Loading %\n" startupScript
                 fileIn startupScript
             )
-            catch
-            (
-                messageBox ("RapidDraft 启动失败：\n\n" + (getCurrentException() as string)) title:"RapidDraft"
-            )
+        )
+        catch
+        (
+            local err = getCurrentException() as string
+            format "[3AD] Macro failed: %\n" err
+            messageBox ("3AD 启动失败：\n\n" + err) title:"3AD"
         )
     )
 )

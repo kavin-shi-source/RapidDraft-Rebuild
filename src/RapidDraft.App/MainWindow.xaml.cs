@@ -11,6 +11,7 @@ using RapidDraft.Core.Dimension;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Export;
 using RapidDraft.Core.Geometry;
+using RapidDraft.Core.Hatch;
 using RapidDraft.Core.Rendering;
 using RapidDraft.Core.Serialization;
 using RapidDraft.Core.Settings;
@@ -25,20 +26,41 @@ public partial class MainWindow : Window
     private DimensionStyle _dimensionStyle = new();
     private IReadOnlyList<ExportLayerInfo> _layers = LayerLibrary.Defaults();
     private BridgeClient? _bridge;
-    private PointF? _numericLast;
 
     public MainWindow()
     {
         InitializeComponent();
+        RapidDraft.Branding.WindowBranding.TryApply(this);
         Canvas.SetAppearance(AppConfiguration.ReadJson<AppearanceSettings>("appearance.json"));
         _dimensionStyle = AppConfiguration.ReadJson<DimensionStyle>("dimension-style.json");
+        if (!_dimensionStyle.IsValid()) _dimensionStyle = new DimensionStyle();
         Canvas.SetDimensionStyle(_dimensionStyle);
         _layers = LayerLibrary.Load();
-        LayerCombo.ItemsSource = _layers;
+        Canvas.DrawingLayersChanged += RefreshLayerCombo;
         LayerCombo.DisplayMemberPath = "Name";
-        LayerCombo.SelectedIndex = 0;
+        Canvas.SetLayerDefaults(_layers);
+        RefreshLayerCombo();
         PopulateAlignCombo();
         PreviewKeyDown += Window_PreviewKeyDown;
+        Canvas.DimensionTextEditRequested += EditDimensionText;
+        Canvas.DimensionLayoutStatus += message => StatusText.Text = message;
+        Canvas.DrawingStatus += message => StatusText.Text = message;
+        AvoidOverlapToggle.IsChecked = _dimensionStyle.AvoidTextOverlap;
+    }
+
+    internal void VerifyStartupCommands()
+    {
+        RapidDraft.Branding.WindowBranding.VerifyAssets(this);
+        if (!IsLoaded || !IsEnabled || !DrawLineButton.IsEnabled)
+            throw new InvalidOperationException("Main window or drawing command is not enabled.");
+        DrawLineButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, DrawLineButton));
+        if (!StatusText.Text.StartsWith("直线：", StringComparison.Ordinal))
+            throw new InvalidOperationException("Drawing button did not enter line command: " + StatusText.Text);
+        Canvas.SubmitModelPoint(new PointF(10, 20));
+        Canvas.SubmitModelPoint(new PointF(1010, 20));
+        if (Canvas.EffectiveModel.Polylines.Count != 1)
+            throw new InvalidOperationException("Drawing command failed to create a line.");
+        SelectTool.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, SelectTool));
     }
 
     private void PopulateAlignCombo()
@@ -67,15 +89,31 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape)
+        {
+            Canvas.CancelCommand();
+            SetTool(CanvasTool.Select);
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.FocusedElement is TextBoxBase) return;
+        if (e.Key == Key.F8) { OrthoToggle.IsChecked = !Canvas.OrthoEnabled; Canvas.SetOrtho(OrthoToggle.IsChecked == true); e.Handled = true; return; }
+        if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
+        { StatusText.Text = Canvas.CopyGeometryToClipboard() ? "已复制选中轮廓到内部剪贴板。" : "请先选中轮廓。"; e.Handled = true; return; }
+        if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control)
+        { StartDrawingTool(CanvasTool.PastePaths); e.Handled = true; return; }
+        if (e.Key == Key.Enter && Canvas.FinishDrawingPolyline(false)) { e.Handled = true; return; }
         if (e.Key == Key.Z && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             Canvas.Undo();
+            SetTool(CanvasTool.Select);
             e.Handled = true;
             return;
         }
         if (e.Key == Key.Y && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             Canvas.Redo();
+            SetTool(CanvasTool.Select);
             e.Handled = true;
             return;
         }
@@ -124,11 +162,22 @@ public partial class MainWindow : Window
         }
     }
 
+    public bool HasDocument=>_document!=null;
+    public void SetImportStatus(string message)=>StatusText.Text=message;
+    public void AppendProjection(ContourDocument doc)
+    {
+        int count=Canvas.AppendProjection(RenderModel.From(doc));
+        Canvas.FitToView();
+        StatusText.Text=$"已追加 {count} 条独立投影轮廓（原图及标注保留）。";
+    }
+
     /// <summary>直接载入文档对象（供 --mesh 等非 JSON 入口使用）。</summary>
     public void LoadDocument(ContourDocument doc, string name)
     {
-        _document = doc;
         var model = RenderModel.From(doc);
+        if (_document != null && MessageBox.Show("重新导入会替换当前图纸及标注。请先保存需要保留的工程。是否继续？", "RapidDraft", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        _document = doc;
+        Canvas.SetScene(new RapidDraft.Core.Annotation.CanvasScene());
         Canvas.SetModel(model);
         Canvas.AddProjectionDimensions(doc);
         Canvas.FitToView();
@@ -143,21 +192,76 @@ public partial class MainWindow : Window
         }
         string text = CommandInput.Text;
         CommandInput.Clear();
-        if (NumericInput.TryParsePoint(text, _numericLast, out PointF point))
+        if (string.IsNullOrWhiteSpace(text) && Canvas.FinishDrawingPolyline(false)) { e.Handled = true; return; }
+        if (NumericInput.TryParsePoint(text, Canvas.CommandOrigin, out PointF point) || Canvas.TryDirectionalInput(text, out point))
         {
-            _numericLast = point;
             Canvas.SubmitModelPoint(point);
             StatusText.Text = $"已输入点：({point.X:0.##}, {point.Y:0.##})";
         }
         else
         {
-            StatusText.Text = "无效坐标输入（支持 x,y / @dx,dy / len<角度）。";
+            StatusText.Text = "无效坐标输入（支持 x,y / @dx,dy / len<角度；直线、折线、移动及复制可输入鼠标方向长度）。";
         }
+    }
+
+    private void NewDrawing_Click(object sender, RoutedEventArgs e) => LoadDocument(new ContourDocument { Unit = "mm", Source = "手工绘图" }, "空白图纸");
+
+    private void DrawingTool_Click(object sender, RoutedEventArgs e) => StartDrawingTool(Enum.Parse<CanvasTool>((string)((Button)sender).Tag));
+
+    private void StartDrawingTool(CanvasTool tool)
+    {
+        if (!Canvas.CanStartDrawingTool(tool))
+        {
+            string message = tool == CanvasTool.PastePaths ? "请先复制轮廓，再粘贴。" : "请先选择适合该命令的轮廓；修剪、延伸、拉伸、偏移需要一条独立直线。";
+            StatusText.Text = message;
+            MessageBox.Show(this, message, "3AD", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (_document == null) LoadDocument(new ContourDocument { Unit = "mm", Source = "手工绘图" }, "空白图纸");
+        SetTool(tool);
+        Canvas.Focus();
+    }
+
+    private void OrthoToggle_Click(object sender, RoutedEventArgs e) => Canvas.SetOrtho(OrthoToggle.IsChecked == true);
+    private void ClosePolyline_Click(object sender, RoutedEventArgs e) => Canvas.FinishDrawingPolyline(true);
+    private void CopyClipboard_Click(object sender, RoutedEventArgs e) => StatusText.Text = Canvas.CopyGeometryToClipboard() ? "已复制轮廓。" : "请先选择轮廓。";
+    private void DeleteGeometry_Click(object sender, RoutedEventArgs e) { Canvas.DeleteSelected(); StatusText.Text = "已删除选中内容；请复核关联标注及填充。"; }
+
+    private void JoinPaths_Click(object sender, RoutedEventArgs e)
+    {
+        SetTool(CanvasTool.Select);
+        StatusText.Text = Canvas.JoinSelectedPaths() ? "已合并轮廓。" : "无法合并：请选择同一视图、同一图层、端点相接且无分叉的开放折线。";
+    }
+
+    private void CornerPaths_Click(object sender, RoutedEventArgs e)
+    {
+        SetTool(CanvasTool.Select);
+        bool fillet = (string)((Button)sender).Tag == "fillet";
+        var dialog = new TextInputDialog(fillet ? "输入圆角半径（mm）" : "输入等距倒角长度（mm）", "100", "选择两条共端点直线；两条线须属于同一视图和图层。") { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        StatusText.Text = DimensionDialogFields.TryNumber(dialog.Value,out float amount) && Canvas.CornerSelected(amount,fillet)
+            ? "已完成角部编辑。" : "无法生成角部：请检查直线连接、图层或尺寸。";
+    }
+
+    private void RepairPaths_Click(object sender, RoutedEventArgs e)
+    {
+        SetTool(CanvasTool.Select);
+        if (MessageBox.Show("将选中的首尾相距不超过 1mm 的开放折线闭合；可能改变有意保留的小间隙。是否继续？","几何修复",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
+        StatusText.Text=$"已闭合 {Canvas.RepairSelectedPaths()} 条轮廓。";
+    }
+
+    private void HatchOptions_Click(object sender,RoutedEventArgs e)
+    {
+        var dialog=new HatchOptionsDialog{Owner=this};
+        if(dialog.ShowDialog()!=true)return;
+        Canvas.SetHatchOptions(dialog.Pattern,dialog.ScaleValue,dialog.RotationValue);SetTool(CanvasTool.Hatch);
     }
 
     private void FitButton_Click(object sender, RoutedEventArgs e) => Canvas.FitToView();
 
     private void GridToggle_Click(object sender, RoutedEventArgs e) => Canvas.SetGridVisible(GridToggle.IsChecked == true);
+
+    private void SnapToggle_Click(object sender, RoutedEventArgs e) => Canvas.SetSnapEnabled(SnapToggle.IsChecked == true);
 
     private void ToolButton_Click(object sender, RoutedEventArgs e)
     {
@@ -167,13 +271,22 @@ public partial class MainWindow : Window
             btn.IsChecked = true; // 当前工具不可取消，需切换到其它工具
             return;
         }
-        SetTool(Enum.Parse<CanvasTool>((string)btn.Tag));
+        var tool = Enum.Parse<CanvasTool>((string)btn.Tag);
+        if (tool == CanvasTool.DetailView)
+        {
+            var dialog = new DetailOptionsDialog { Owner = this };
+            if (dialog.ShowDialog() != true) { btn.IsChecked = false; return; }
+            Canvas.SetDetailOptions(dialog.Factor,dialog.Label);
+        }
+        SetTool(tool);
     }
 
     private void SetTool(CanvasTool tool)
     {
         SelectTool.IsChecked = tool == CanvasTool.Select;
         DimensionTool.IsChecked = tool == CanvasTool.Dimension;
+        HorizontalTool.IsChecked = tool == CanvasTool.HorizontalDimension;
+        VerticalTool.IsChecked = tool == CanvasTool.VerticalDimension;
         RadiusTool.IsChecked = tool == CanvasTool.Radius;
         DiameterTool.IsChecked = tool == CanvasTool.Diameter;
         AngleTool.IsChecked = tool == CanvasTool.Angle;
@@ -186,16 +299,33 @@ public partial class MainWindow : Window
         Canvas.SetTool(tool);
         StatusText.Text = tool switch
         {
+            CanvasTool.DrawLine => "直线：选择起点、终点。",
+            CanvasTool.DrawPolyline => "多段线：依次选点，右键或 Enter 完成，闭合折线按钮闭合。",
+            CanvasTool.DrawRectangle => "矩形：选择两个对角点。",
+            CanvasTool.DrawCircle => "圆：选择圆心、半径点。",
+            CanvasTool.DrawEllipse => "椭圆：选择中心、轴向外接矩形角点。",
+            CanvasTool.DrawArc => "圆弧：依次选择起点、中间点、终点。",
+            CanvasTool.RotatePaths => "旋转：选择旋转中心，再选角度方向（相对世界 X 正轴）。",
+            CanvasTool.MirrorPaths => "镜像：选取镜像轴上的两点（替换原轮廓）。",
+            CanvasTool.OffsetPath => "偏移：点击平行线经过的位置，保留原线。",
+            CanvasTool.TrimPath => "修剪：点目标线要裁去的一端，再点交叉边界直线。",
+            CanvasTool.ExtendPath => "延伸：点需要延伸的一端，再点边界直线。",
+            CanvasTool.StretchPath => "拉伸端点：选择端点，再点新位置。",
+            CanvasTool.MovePaths => "移动：指定基点及目标点。",
+            CanvasTool.CopyPaths => "复制：指定基点及目标点。",
+            CanvasTool.PastePaths => "粘贴：点击放置位置。",
             CanvasTool.Dimension => "标注：点两个测量点，再点一次放置尺寸线。",
-            CanvasTool.ContinuousDimension => "连续标注：依次点各点，相邻点自动生成尺寸。",
-            CanvasTool.DetailView => "局部详图：点圆心 → 点半径点 → 点放置位置（2 倍放大复制圆内内容）。",
+            CanvasTool.HorizontalDimension => "水平标注：选择两个测量点，再放置尺寸线。",
+            CanvasTool.VerticalDimension => "垂直标注：选择两个测量点，再放置尺寸线。",
+            CanvasTool.ContinuousDimension => "连续标注：两测量点 → 放置共同尺寸线 → 后续测量点。Esc 结束。",
+            CanvasTool.DetailView => "局部详图：圆心 → 半径点 → 放置位置；详图为放大副本，请勿将副本长度当实际尺寸。",
             CanvasTool.Radius => "半径：点圆心，再点弧上一点。",
             CanvasTool.Diameter => "直径：点圆心，再点弧上一点。",
-            CanvasTool.Angle => "角度：点顶点，再点两条射线的端点。",
+            CanvasTool.Angle => "角度：顶点 → 两射线端点 → 放置尺寸弧。",
             CanvasTool.ArcLength => "弧长：依次点弧的起点、中点、终点。",
             CanvasTool.Text => "文本：点击放置位置，输入文字。",
             CanvasTool.Leader => "引线：依次点各折点，右键结束并输入文字。",
-            CanvasTool.Hatch => "填充：点击一个闭合轮廓内部，用十字图案填充。",
+            CanvasTool.Hatch => "填充：点击封闭区域内部，自动识别边界及孔洞。",
             _ => "选择：点击/框选轮廓，右键平移，滚轮缩放。"
         };
     }
@@ -207,11 +337,11 @@ public partial class MainWindow : Window
             StatusText.Text = "没有内容，无法添加图框。";
             return;
         }
-        var dialog = new TextInputDialog("图框标题（工程名）") { Owner = this };
+        var dialog = new FrameOptionsDialog(Canvas.SelectedIds.Count > 0) { Owner = this };
         if (dialog.ShowDialog() == true)
         {
-            Canvas.AddFrameAroundContent(dialog.Value);
-            StatusText.Text = "已添加图框。";
+            StatusText.Text = Canvas.AddStructuredFrame(dialog.Frame,dialog.SelectedOnly,dialog.Margin)
+                ? "已添加图框及标题栏。实际 PDF 比例仍由导出设置决定。" : "没有可用的选择范围。";
         }
     }
 
@@ -232,9 +362,17 @@ public partial class MainWindow : Window
         {
             return;
         }
-        var file = new ProjectFile { Source = _document, Scene = Canvas.Scene };
-        File.WriteAllText(dialog.FileName, ProjectSerializer.Serialize(file));
-        StatusText.Text = "已保存：" + dialog.FileName;
+        var file = new ProjectFile { Source = _document, Scene = Canvas.Scene, DimensionStyle = _dimensionStyle };
+        try
+        {
+            ProjectSerializer.Save(dialog.FileName, file);
+            StatusText.Text = "已保存：" + dialog.FileName;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "保存失败：" + ex.Message, "kavin_shi‘s 3AD", MessageBoxButton.OK, MessageBoxImage.Error);
+            StatusText.Text = "保存失败，原工程未被直接覆盖。";
+        }
     }
 
     private void OpenProject()
@@ -252,6 +390,7 @@ public partial class MainWindow : Window
         {
             var file = ProjectSerializer.Deserialize(File.ReadAllText(dialog.FileName));
             _document = file.Source;
+            if (file.DimensionStyle?.IsValid() == true) { _dimensionStyle = file.DimensionStyle; Canvas.SetDimensionStyle(_dimensionStyle); AvoidOverlapToggle.IsChecked = _dimensionStyle.AvoidTextOverlap; }
             Canvas.SetScene(file.Scene);
             Canvas.SetModel(RenderModel.From(file.Source));
             Canvas.FitToView();
@@ -263,6 +402,28 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK, MessageBoxImage.Error);
             StatusText.Text = "打开失败";
         }
+    }
+
+    private void RefreshLayerCombo()
+    {
+        var selected=(LayerCombo.SelectedItem as ExportLayerInfo)?.Id;
+        var layers=Canvas.ActiveLayers;
+        if(ReferenceEquals(LayerCombo.ItemsSource,layers))return;
+        LayerCombo.ItemsSource=layers;
+        LayerCombo.SelectedItem=layers.FirstOrDefault(l=>l.Id==selected)??layers.FirstOrDefault();
+    }
+
+    private void LayerManager_Click(object sender,RoutedEventArgs e)
+    {
+        if(_document==null)LoadDocument(new ContourDocument{Unit="mm",Source="手工绘图"},"空白图纸");
+        var dialog=new LayerManagerDialog(Canvas.ActiveLayers,Canvas.Scene.LayerAssignments.Values){Owner=this};
+        if(dialog.ShowDialog()==true&&Canvas.UpdateLayerDefinitions(dialog.Layers))StatusText.Text="已更新图层，随工程保存。";
+    }
+
+    private void GroupPaths_Click(object sender,RoutedEventArgs e)
+    {
+        bool ungroup=(string)((Button)sender).Tag=="ungroup";
+        StatusText.Text=Canvas.GroupSelected(ungroup)?(ungroup?"已解组。":"已编组。"):"请选择轮廓。";
     }
 
     private void AssignLayerButton_Click(object sender, RoutedEventArgs e)
@@ -291,6 +452,87 @@ public partial class MainWindow : Window
         }
     }
 
+    private string CollisionWarning() => Canvas.LastUnresolvedDimensions > 0
+        ? $" 仍有 {Canvas.LastUnresolvedDimensions} 条未能自动避让。" : "";
+
+    private void AvoidOverlap_Click(object sender, RoutedEventArgs e)
+    {
+        _dimensionStyle.AvoidTextOverlap = AvoidOverlapToggle.IsChecked == true;
+        try { AppConfiguration.WriteJson("dimension-style.json", _dimensionStyle); }
+        catch (Exception ex) { MessageBox.Show("保存避让设置失败：" + ex.Message); }
+        StatusText.Text = _dimensionStyle.AvoidTextOverlap ? "已开启新建/编辑标注自动避让。" : "已关闭自动避让。";
+    }
+
+    private void ArrangeDimensionText_Click(object sender, RoutedEventArgs e)
+    {
+        var result = Canvas.ArrangeDimensionText();
+        StatusText.Text = $"已整理 {result.Moved} 条文字；{result.Unresolved} 条未能自动避让。";
+    }
+
+    private void MoveDimensionText_Click(object sender, RoutedEventArgs e)
+    {
+        if (Canvas.GetSelectedDimension() == null) { StatusText.Text = "请先选中一个尺寸标注。"; return; }
+        SetTool(CanvasTool.Select);
+        if (Canvas.BeginMoveDimensionText()) StatusText.Text = "移动文字：点击新的文字中心位置，Esc 取消。";
+    }
+
+    private void ResetDimensionTextPosition_Click(object sender, RoutedEventArgs e)
+    {
+        StatusText.Text = Canvas.ResetSelectedDimensionTextPosition() ? "已恢复默认文字位置。" : "请选择一条已移动文字的尺寸标注。";
+    }
+
+    private void DimensionText_Click(object sender, RoutedEventArgs e)
+    {
+        var dimension = Canvas.GetSelectedDimension();
+        if (dimension == null)
+        {
+            StatusText.Text = "请先选中一个尺寸标注。";
+            return;
+        }
+        EditDimensionText(dimension);
+    }
+
+    private void EditDimensionText(DimensionItem dimension)
+    {
+        var dialog = new TextInputDialog("编辑标注文字", dimension.UserText ?? "",
+            "实测值：" + Canvas.GetMeasuredDimensionText(dimension) + "\n输入 <> 可保留实测值，例如：舞台宽度 <>；留空恢复自动数值。") { Owner = this };
+        if (dialog.ShowDialog() == true && Canvas.SetDimensionText(dimension, dialog.Value))
+            StatusText.Text = "已修改标注文字（测量值不变）。" + CollisionWarning();
+    }
+
+    private void DimensionStyle_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new DrawingStyleDialog(_dimensionStyle) { Owner=this };
+        if(dialog.ShowDialog()!=true)return;
+        _dimensionStyle=dialog.StyleValue;
+        Canvas.SetDimensionStyle(_dimensionStyle);
+        AvoidOverlapToggle.IsChecked=_dimensionStyle.AvoidTextOverlap;
+        if(dialog.ApplyTextHeight)Canvas.ResizeDimensions(_dimensionStyle.DefaultTextSize,false);
+        if(_dimensionStyle.AvoidTextOverlap)Canvas.ArrangeDimensionText();
+        try {AppConfiguration.WriteJson("dimension-style.json",_dimensionStyle);}
+        catch(Exception ex){MessageBox.Show("保存默认样式失败："+ex.Message);}
+        StatusText.Text="已更新当前图纸标注样式；保存工程可保留设置。";
+    }
+
+    private void DimensionTextSize_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new DimensionTextSizeDialog(_dimensionStyle.DefaultTextSize) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        if (dialog.Scope == 0)
+        {
+            _dimensionStyle.DefaultTextSize = dialog.TextSize;
+            Canvas.SetDimensionStyle(_dimensionStyle);
+            try { AppConfiguration.WriteJson("dimension-style.json", _dimensionStyle); }
+            catch (Exception ex) { MessageBox.Show("字号已应用到本次运行，但保存设置失败：" + ex.Message); }
+            StatusText.Text = $"新建标注默认字高：{dialog.TextSize:g} mm";
+        }
+        else
+        {
+            int count = Canvas.ResizeDimensions(dialog.TextSize, selectedOnly: dialog.Scope == 1);
+            StatusText.Text = count > 0 ? $"已调整 {count} 条标注的字高。" + CollisionWarning() : "没有需要调整的标注。";
+        }
+    }
+
     private void AutoDimButton_Click(object sender, RoutedEventArgs e)
     {
         if (_document == null)
@@ -298,8 +540,10 @@ public partial class MainWindow : Window
             StatusText.Text = "没有内容，无法自动标注。";
             return;
         }
-        Canvas.AutoDimensionContent();
-        StatusText.Text = "已生成自动标注链。";
+        var dialog = new AutoDimensionDialog(_dimensionStyle.DefaultTextSize, Canvas.SelectedIds.Count > 0) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        int count = Canvas.AutoDimensionContent(dialog.Options, dialog.SelectedOnly);
+        StatusText.Text = count > 0 ? $"已生成 {count} 条自动标注（替换旧自动标注）。" + CollisionWarning() : "没有符合条件的尺寸，保留原有标注。";
     }
 
     private void GeometryCheckButton_Click(object sender, RoutedEventArgs e)
@@ -309,8 +553,7 @@ public partial class MainWindow : Window
             StatusText.Text = "没有内容，无法检查。";
             return;
         }
-        var model = RenderModel.From(_document);
-        var issues = GeometryChecker.Inspect(model.Polylines);
+        var issues = GeometryChecker.Inspect(Canvas.EffectiveModel.Polylines);
         if (issues.Count == 0)
         {
             StatusText.Text = "几何检查：未发现问题。";
@@ -388,10 +631,9 @@ public partial class MainWindow : Window
             string json = await _bridge.RequestAsync("APPEND");
             var doc = JsonSerializer.Deserialize<ContourDocument>(json, Json)
                 ?? throw new InvalidDataException("返回内容为空。");
-            _document = doc;
-            Canvas.SetModel(RenderModel.From(doc));
-            Canvas.FitToView();
-            StatusText.Text = "已从 3ds Max 追加当前选择。";
+            // Bridge currently returns a complete projection, not a stable incremental delta.
+            // Use the normal replacement confirmation so path IDs cannot retarget old edits.
+            LoadDocument(doc, "3ds Max 桥返回的图纸");
         }
         catch (Exception ex)
         {
@@ -399,7 +641,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ExportButton_Click(object sender, RoutedEventArgs e)
+    private async void ExportButton_Click(object sender, RoutedEventArgs e)
     {
         if (_document == null)
         {
@@ -418,12 +660,22 @@ public partial class MainWindow : Window
             return;
         }
 
+        ExportButton.IsEnabled = false;
         try
         {
             var model = RenderModel.From(_document);
-            var dto = ExportSceneDto.From(model, Canvas.Scene, _dimensionStyle, _layers);
+            var dto = ExportSceneDto.From(model, Canvas.Scene.Clone(), _dimensionStyle, _layers);
             string format = Path.GetExtension(dialog.FileName).TrimStart('.').ToLowerInvariant();
-            ExportService.Export(dto, format, dialog.FileName);
+            string path = dialog.FileName;
+            PdfExportOptions? options=null;
+            if(format=="pdf")
+            {
+                var settings=new PdfExportDialog(dto){Owner=this};
+                if(settings.ShowDialog()!=true)return;
+                options=settings.Options;
+            }
+            StatusText.Text = "正在导出…";
+            await Task.Run(() => ExportService.Export(dto, format, path,options));
             StatusText.Text = $"已导出：{dialog.FileName}";
         }
         catch (Exception ex)
@@ -431,6 +683,10 @@ public partial class MainWindow : Window
             MessageBox.Show("导出失败：" + ex.Message, "RapidDraft",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             StatusText.Text = "导出失败";
+        }
+        finally
+        {
+            ExportButton.IsEnabled = true;
         }
     }
 }

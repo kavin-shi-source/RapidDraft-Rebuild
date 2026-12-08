@@ -11,4 +11,21 @@ public sealed class DimensionStyle
     public float OriginOffset { get; set; } = 70f;
 
     public bool ShowUnit { get; set; } = true;
+    public string DisplayUnit { get; set; } = "mm";
+    public int Precision { get; set; }
+    public float ArrowSize { get; set; } // zero uses automatic size
+    public float TextGapFactor { get; set; } = 0.8f;
+
+    public bool IsValid() => ArrowType is >=0 and <=2 && Precision is >=0 and <=6 && DisplayUnit is "mm" or "cm" or "m" &&
+        IsValidTextSize(DefaultTextSize) && float.IsFinite(ExtensionBeyond) && ExtensionBeyond>=0 &&
+        float.IsFinite(OriginOffset) && OriginOffset>=0 && float.IsFinite(ArrowSize) && ArrowSize>=0 &&
+        float.IsFinite(TextGapFactor) && TextGapFactor>=0.65f && TextGapFactor<=10f;
+
+    /// <summary>Default model-space text height for newly created dimensions (mm).</summary>
+    public float DefaultTextSize { get; set; } = 140f;
+
+    /// <summary>Automatically avoid label collisions when creating or editing dimensions.</summary>
+    public bool AvoidTextOverlap { get; set; } = true;
+
+    public static bool IsValidTextSize(float size) => float.IsFinite(size) && size >= 1f && size <= 100000f;
 }

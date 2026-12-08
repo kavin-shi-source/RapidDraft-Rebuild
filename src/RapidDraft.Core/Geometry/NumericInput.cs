@@ -33,7 +33,7 @@ public static class NumericInput
             {
                 double rad = deg * Math.PI / 180.0;
                 result = new PointF(origin.Value.X + len * (float)Math.Cos(rad), origin.Value.Y + len * (float)Math.Sin(rad));
-                return true;
+                return float.IsFinite(result.X) && float.IsFinite(result.Y);
             }
             return false;
         }
@@ -41,6 +41,7 @@ public static class NumericInput
         bool relative = s.StartsWith('@');
         if (relative)
         {
+            if (!origin.HasValue) return false;
             s = s.Substring(1);
         }
 
@@ -61,9 +62,21 @@ public static class NumericInput
         // 原版语义：x,y 与 @x,y 都相对 origin（origin 为空则绝对坐标）
         PointF basePt = origin ?? PointF.Empty;
         result = new PointF(basePt.X + x, basePt.Y + y);
-        return true;
+        return float.IsFinite(result.X) && float.IsFinite(result.Y);
+    }
+
+    /// <summary>Positive distance along an already established pointer direction.</summary>
+    public static bool TryParseDistance(string? text, PointF? origin, PointF pointer, out PointF result)
+    {
+        result = default;
+        if (origin is not PointF a || text == null || !TryParseFloat(text, out float length) || length <= 0) return false;
+        double dx = (double)pointer.X - a.X, dy = (double)pointer.Y - a.Y;
+        double norm = Math.Sqrt(dx * dx + dy * dy);
+        if (!double.IsFinite(norm) || norm <= 1e-6) return false;
+        result = new PointF((float)(a.X + length * dx / norm), (float)(a.Y + length * dy / norm));
+        return float.IsFinite(result.X) && float.IsFinite(result.Y) && result != a;
     }
 
     private static bool TryParseFloat(string s, out float v)
-        => float.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
+        => float.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && float.IsFinite(v);
 }

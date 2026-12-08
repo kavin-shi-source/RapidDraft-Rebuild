@@ -1,6 +1,8 @@
 using System.Drawing;
 using RapidDraft.Core.Document;
 using RapidDraft.Core.Geometry;
+using RapidDraft.Core.Annotation;
+using RapidDraft.Core.Export;
 
 namespace RapidDraft.Core.Rendering;
 
@@ -21,8 +23,10 @@ public sealed class RenderModel
 
         // 1) 按视图分组
         var groups = new Dictionary<string, List<RenderPolyline>>(StringComparer.Ordinal);
+        int sourceIndex = 0;
         foreach (ContourPolyline poly in document.Polylines)
         {
+            string pathId = "source-path-" + sourceIndex++;
             List<PointF> pts = Polyline.Normalize(poly.Points, poly.Closed);
             if (pts.Count < 2)
             {
@@ -37,6 +41,7 @@ public sealed class RenderModel
             list.Add(new RenderPolyline
             {
                 ObjectId = poly.ObjectId,
+                PathId = pathId,
                 View = view,
                 Closed = poly.Closed,
                 HiddenLine = poly.HiddenLine,
@@ -46,7 +51,7 @@ public sealed class RenderModel
 
         // 2) 视图顺序：顶视图、前视图、左视图，其余按名称
         var order = new List<string>();
-        foreach (string v in new[] { "顶视图", "前视图", "左视图" })
+        foreach (string v in OrthographicViews.Standard)
         {
             if (groups.ContainsKey(v))
             {
@@ -141,6 +146,45 @@ public sealed class RenderModel
             model.Bounds = RectangleF.FromLTRB(minX, minY, maxX, maxY);
         }
         return model;
+    }
+
+    /// <summary>Apply edits after view layout, without reflowing other views.</summary>
+    public RenderModel WithEdits(CanvasScene? scene)
+    {
+        if (scene == null || !scene.HasGeometryEdits()) return this;
+        var result = new RenderModel();
+        foreach (var path in Polylines)
+        {
+            if (scene.PathEdits.TryGetValue(path.PathId, out var replacement))
+            {
+                if (replacement != null) result.Polylines.Add(replacement);
+            }
+            else result.Polylines.Add(path);
+        }
+        result.Polylines.AddRange(scene.DrawnPaths);
+        result.ColorPlans.AddRange(ColorPlans);
+        var points = result.Polylines.SelectMany(p => p.Points)
+            .Concat(result.ColorPlans.SelectMany(t => new[] { t.P1, t.P2, t.P3 }));
+        bool any = false;
+        float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        foreach (PointF p in points)
+        {
+            if (!any) { x0 = x1 = p.X; y0 = y1 = p.Y; any = true; }
+            else { x0 = Math.Min(x0, p.X); y0 = Math.Min(y0, p.Y); x1 = Math.Max(x1, p.X); y1 = Math.Max(y1, p.Y); }
+        }
+        if (any) result.Bounds = RectangleF.FromLTRB(x0, y0, x1, y1);
+        return result;
+    }
+
+    public RenderModel VisibleLayers(CanvasScene? scene,IReadOnlyList<ExportLayerInfo> layers)
+    {
+        if(scene==null||!layers.Any(l=>!l.Visible))return this;
+        var result=new RenderModel();
+        result.Polylines.AddRange(Polylines.Where(p=>LayerLibrary.Resolve(p,scene,layers)?.Visible!=false));
+        result.ColorPlans.AddRange(ColorPlans);
+        var points=result.Polylines.SelectMany(p=>p.Points).Concat(ColorPlans.SelectMany(t=>new[]{t.P1,t.P2,t.P3})).ToList();
+        if(points.Count>0)result.Bounds=RectangleF.FromLTRB(points.Min(p=>p.X),points.Min(p=>p.Y),points.Max(p=>p.X),points.Max(p=>p.Y));
+        return result;
     }
 
     private static RectangleF BoundsOf(List<RenderPolyline> polylines)

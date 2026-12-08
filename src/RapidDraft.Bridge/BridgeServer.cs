@@ -25,29 +25,39 @@ public sealed class BridgeServer
         server.WaitForConnection();
 
         using var reader = new StreamReader(server, new UTF8Encoding(false));
-        using var writer = new StreamWriter(server, new UTF8Encoding(false)) { AutoFlush = true };
-        writer.WriteLine("READY\t1");
-
-        string? line;
-        while ((line = reader.ReadLine()) != null)
+        var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
+        try
         {
-            if (line == "PING")
+            writer.WriteLine("READY\t1");
+
+            string? line;
+            while ((line = reader.ReadLine()) != null)
             {
-                writer.WriteLine("PONG\t1");
-                continue;
-            }
-            if (line.StartsWith("REQ\t", StringComparison.Ordinal))
-            {
-                var (id, cmd, args) = PipeProtocol.DecodeRequest(line);
-                try
+                if (line == "PING")
                 {
-                    writer.WriteLine(PipeProtocol.EncodeResponse(id, true, _onRequest(cmd, args)));
+                    writer.WriteLine("PONG\t1");
+                    continue;
                 }
-                catch (Exception ex)
+                if (line.StartsWith("REQ\t", StringComparison.Ordinal))
                 {
-                    writer.WriteLine(PipeProtocol.EncodeResponse(id, false, ex.Message));
+                    var (id, cmd, args) = PipeProtocol.DecodeRequest(line);
+                    try
+                    {
+                        writer.WriteLine(PipeProtocol.EncodeResponse(id, true, _onRequest(cmd, args)));
+                    }
+                    catch (Exception ex)
+                    {
+                        writer.WriteLine(PipeProtocol.EncodeResponse(id, false, ex.Message));
+                    }
                 }
             }
+        }
+        finally
+        {
+            // All response frames have already been flushed. A peer can close before
+            // StreamWriter.Dispose performs its redundant final flush on Windows.
+            try { writer.Dispose(); }
+            catch (IOException) when (!server.IsConnected) { }
         }
     }
 }

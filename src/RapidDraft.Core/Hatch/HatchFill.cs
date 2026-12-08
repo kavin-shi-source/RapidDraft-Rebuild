@@ -13,7 +13,8 @@ public static class HatchFill
         IReadOnlyList<PointF> polygon,
         float scale,
         float rotationDeg = 0f,
-        PointF origin = default)
+        PointF origin = default,
+        IReadOnlyList<List<PointF>>? holes = null)
     {
         var result = new List<HatchSegment>();
         if (polygon.Count < 3 || scale <= 0f)
@@ -21,6 +22,7 @@ public static class HatchFill
             return result;
         }
 
+        int totalScanLines=0;
         foreach (PatLineFamily family in pattern.Lines)
         {
             float angle = (family.Angle + rotationDeg) * MathF.PI / 180f;
@@ -41,14 +43,18 @@ public static class HatchFill
                 minC = Math.Min(minC, c);
                 maxC = Math.Max(maxC, c);
             }
-            float originC = Dot(origin, normal);
-
-            int k0 = (int)MathF.Floor((minC - originC) / spacing);
-            int k1 = (int)MathF.Ceiling((maxC - originC) / spacing);
+            float rotation=rotationDeg*MathF.PI/180f;
+            var familyOrigin=new PointF(origin.X+scale*(family.X*MathF.Cos(rotation)-family.Y*MathF.Sin(rotation)),
+                origin.Y+scale*(family.X*MathF.Sin(rotation)+family.Y*MathF.Cos(rotation)));
+            float originC = Dot(familyOrigin, normal);
+            double start=Math.Floor(((double)minC-originC)/spacing),end=Math.Ceiling(((double)maxC-originC)/spacing);
+            if(!double.IsFinite(start)||!double.IsFinite(end)||start<int.MinValue||end>=int.MaxValue||end-start>100000||totalScanLines+end-start>100000)
+                throw new InvalidDataException("填充密度过高，请增大比例或间距。");
+            int k0=(int)start,k1=(int)end;totalScanLines+=k1-k0+1;
             for (int k = k0; k <= k1; k++)
             {
                 float c = originC + k * spacing;
-                var intervals = Clip(c, dir, normal, polygon);
+                var intervals = Clip(c, dir, normal, polygon,holes);
                 if (intervals.Count == 0)
                 {
                     continue;
@@ -62,8 +68,9 @@ public static class HatchFill
                     }
                     else
                     {
-                        DashWalk(result, o, dir, t0, t1, family.Dashes, scale, (family.X + k * family.DeltaX) * scale);
+                        DashWalk(result, o, dir, t0, t1, family.Dashes, scale, Dot(familyOrigin,dir)+k*family.DeltaX*scale*Math.Sign(family.DeltaY));
                     }
+                    if(result.Count>500000)throw new InvalidDataException("填充线段过多，请增大间距。");
                 }
             }
         }
@@ -72,14 +79,18 @@ public static class HatchFill
     }
 
     /// <summary>扫描线（dot(p,normal)=c）与多边形的交区间，按 dir 参数化。半开规则避免顶点重复计数。</summary>
-    private static List<(float t0, float t1)> Clip(float c, PointF dir, PointF normal, IReadOnlyList<PointF> poly)
+    private static List<(float t0, float t1)> Clip(float c, PointF dir, PointF normal, IReadOnlyList<PointF> poly,IReadOnlyList<List<PointF>>? holes)
     {
         var ts = new List<float>();
-        int n = poly.Count;
+        AddRing(poly);
+        if(holes!=null)foreach(var hole in holes)AddRing(hole);
+        void AddRing(IReadOnlyList<PointF> ring)
+        {
+        int n = ring.Count;
         for (int i = 0; i < n; i++)
         {
-            PointF a = poly[i];
-            PointF b = poly[(i + 1) % n];
+            PointF a = ring[i];
+            PointF b = ring[(i + 1) % n];
             float d0 = Dot(a, normal) - c;
             float d1 = Dot(b, normal) - c;
             if ((d0 > 0) == (d1 > 0))
@@ -90,6 +101,7 @@ public static class HatchFill
             float t = d0 / (d0 - d1);
             var ip = new PointF(a.X + t * (b.X - a.X), a.Y + t * (b.Y - a.Y));
             ts.Add(Dot(ip, dir));
+        }
         }
         ts.Sort();
 
@@ -165,8 +177,12 @@ public static class HatchFill
             {
                 result.Add(new HatchSegment(At(o, dir, cur), At(o, dir, segEnd)));
             }
-            cur += remain;
+            float next=cur+remain;
+            if(next<=cur)throw new InvalidDataException("填充虚线间距低于可用精度。");
+            cur=next;
+            if(result.Count>500000)throw new InvalidDataException("填充线段过多，请增大间距。");
         }
+        if(cur<t1)throw new InvalidDataException("填充虚线过于密集。");
     }
 
     private static float Dot(PointF a, PointF b) => a.X * b.X + a.Y * b.Y;

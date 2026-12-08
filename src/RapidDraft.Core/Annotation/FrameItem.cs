@@ -11,7 +11,14 @@ public sealed class FrameItem
 
     public string Title { get; set; } = "";
 
-    public FrameItem Clone() => new FrameItem { Id = Id, Bounds = Bounds, Title = Title };
+    public bool Structured { get; set; }
+    public string DrawingName { get; set; } = "";
+    public string SheetNumber { get; set; } = "";
+    public string ScaleNote { get; set; } = "";
+    public string Designer { get; set; } = "";
+    public string Date { get; set; } = "";
+
+    public FrameItem Clone() => (FrameItem)MemberwiseClone();
 
     public void Translate(float dx, float dy)
         => Bounds = new RectangleF(Bounds.Left + dx, Bounds.Top + dy, Bounds.Width, Bounds.Height);
