@@ -249,7 +249,14 @@ public partial class MainWindow : Window
             btn.IsChecked = true; // 当前工具不可取消，需切换到其它工具
             return;
         }
-        SetTool(Enum.Parse<CanvasTool>((string)btn.Tag));
+        var tool = Enum.Parse<CanvasTool>((string)btn.Tag);
+        if (tool == CanvasTool.DetailView)
+        {
+            var dialog = new DetailOptionsDialog { Owner = this };
+            if (dialog.ShowDialog() != true) { btn.IsChecked = false; return; }
+            Canvas.SetDetailOptions(dialog.Factor,dialog.Label);
+        }
+        SetTool(tool);
     }
 
     private void SetTool(CanvasTool tool)
@@ -289,7 +296,7 @@ public partial class MainWindow : Window
             CanvasTool.HorizontalDimension => "水平标注：选择两个测量点，再放置尺寸线。",
             CanvasTool.VerticalDimension => "垂直标注：选择两个测量点，再放置尺寸线。",
             CanvasTool.ContinuousDimension => "连续标注：两测量点 → 放置共同尺寸线 → 后续测量点。Esc 结束。",
-            CanvasTool.DetailView => "局部详图：点圆心 → 点半径点 → 点放置位置（2 倍放大复制圆内内容）。",
+            CanvasTool.DetailView => "局部详图：圆心 → 半径点 → 放置位置；详图为放大副本，请勿将副本长度当实际尺寸。",
             CanvasTool.Radius => "半径：点圆心，再点弧上一点。",
             CanvasTool.Diameter => "直径：点圆心，再点弧上一点。",
             CanvasTool.Angle => "角度：顶点 → 两射线端点 → 放置尺寸弧。",
@@ -308,11 +315,11 @@ public partial class MainWindow : Window
             StatusText.Text = "没有内容，无法添加图框。";
             return;
         }
-        var dialog = new TextInputDialog("图框标题（工程名）") { Owner = this };
+        var dialog = new FrameOptionsDialog(Canvas.SelectedIds.Count > 0) { Owner = this };
         if (dialog.ShowDialog() == true)
         {
-            Canvas.AddFrameAroundContent(dialog.Value);
-            StatusText.Text = "已添加图框。";
+            StatusText.Text = Canvas.AddStructuredFrame(dialog.Frame,dialog.SelectedOnly,dialog.Margin)
+                ? "已添加图框及标题栏。实际 PDF 比例仍由导出设置决定。" : "没有可用的选择范围。";
         }
     }
 

@@ -100,6 +100,15 @@ public partial class ContourCanvas : Grid
     private string _contKind = "Horizontal";
     private DrawingPoint? _detailCenter;
     private float _detailRadius;
+    private float _detailFactor = 2f;
+    private string _detailLabel = "局部详图";
+
+    public void SetDetailOptions(float factor, string label)
+    {
+        if (!float.IsFinite(factor) || factor < 0.1f || factor > 100f) throw new ArgumentOutOfRangeException(nameof(factor));
+        _detailFactor = factor;
+        _detailLabel = label;
+    }
     private bool _alignFeetMode;
     private DimensionItem? _moveDimensionText;
     private bool _snapEnabled = true;
@@ -456,7 +465,8 @@ public partial class ContourCanvas : Grid
 
     public void FitToView()
     {
-        if (_model == null || (_model.Polylines.Count == 0 && _model.ColorPlans.Count == 0))
+        if ((_model == null || (_model.Polylines.Count == 0 && _model.ColorPlans.Count == 0)) &&
+            _scene.Frames.Count == 0 && _scene.Dimensions.Count == 0 && _scene.Texts.Count == 0 && _scene.Leaders.Count == 0 && _scene.Hatches.Count == 0 && _scene.DetailViews.Count == 0)
         {
             _zoom = 0.1f;
             _panX = (float)ActualWidth / 2f;
@@ -470,11 +480,12 @@ public partial class ContourCanvas : Grid
         {
             return;
         }
-        float zx = viewW / Math.Max(1f, _bounds.Width);
-        float zy = viewH / Math.Max(1f, _bounds.Height);
+        var extent = ExportSceneDto.From(_sourceModel ?? new RenderModel(),_scene,_dimensionStyle,ActiveLayers).BoundsIncludingDimensions();
+        float zx = viewW / Math.Max(1f, extent.Width);
+        float zy = viewH / Math.Max(1f, extent.Height);
         _zoom = Math.Min(zx, zy) * 0.9f;
-        float cx = _bounds.Left + _bounds.Width / 2f;
-        float cy = _bounds.Top + _bounds.Height / 2f;
+        float cx = extent.Left + extent.Width / 2f;
+        float cy = extent.Top + extent.Height / 2f;
         _panX = viewW / 2f - cx * _zoom;
         _panY = viewH / 2f + cy * _zoom;
         _sk.InvalidateVisual();
@@ -758,7 +769,7 @@ public partial class ContourCanvas : Grid
         }
     }
 
-    private static void DrawPolyline(SKCanvas canvas, IReadOnlyList<DrawingPoint> pts, SKPaint paint)
+    private static void DrawPolyline(SKCanvas canvas, IReadOnlyList<DrawingPoint> pts, SKPaint paint, bool closed = false)
     {
         if (pts.Count < 2)
         {
@@ -776,6 +787,7 @@ public partial class ContourCanvas : Grid
                 path.LineTo(pts[i].X, pts[i].Y);
             }
         }
+        if (closed && pts.Count > 2) path.Close();
         canvas.DrawPath(path, paint);
         path.Dispose();
     }
@@ -894,10 +906,11 @@ public partial class ContourCanvas : Grid
                 IsAntialias = true
             };
             canvas.DrawRect(f.Bounds.Left, f.Bounds.Top, f.Bounds.Width, f.Bounds.Height, border);
-            var tb = FrameGeometry.TitleBlock(f.Bounds);
+            var title = FrameGeometry.Layout(f);
+            var tb = title.Bounds;
             canvas.DrawRect(tb.Left, tb.Top, tb.Width, tb.Height, thin);
-            DrawText(canvas, tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f,
-                FrameGeometry.TitleTextSize(tb), f.Title, 0f, color);
+            foreach (var line in title.Lines) canvas.DrawLine(line.A.X,line.A.Y,line.B.X,line.B.Y,thin);
+            foreach (var label in title.Labels) DrawText(canvas,label.Position.X,label.Position.Y,label.Size,label.Text,0f,color);
         }
     }
 
@@ -942,6 +955,36 @@ public partial class ContourCanvas : Grid
         _sk.InvalidateVisual();
     }
 
+    public bool AddStructuredFrame(FrameItem frame, bool selectedOnly, float margin)
+    {
+        if (!float.IsFinite(margin) || margin <= 0) return false;
+        DrawingRect bounds;
+        if (selectedOnly)
+        {
+            var paths = SelectedPaths();
+            if (paths.Count == 0) return false;
+            bounds = PolyBounds(paths.SelectMany(p => p.Points).ToList());
+        }
+        else
+        {
+            // Exclude previous frames from the extent of a new sheet.
+            var scene = _scene.Clone();
+            scene.Frames.Clear();
+            bounds = ExportSceneDto.From(_sourceModel ?? new RenderModel(),scene,_dimensionStyle,ActiveLayers).BoundsIncludingDimensions();
+            if (_model == null || (_model.Polylines.Count == 0 && _model.ColorPlans.Count == 0 && scene.Dimensions.Count == 0 && scene.Texts.Count == 0 && scene.Leaders.Count == 0 && scene.Hatches.Count == 0 && scene.DetailViews.Count == 0))
+                bounds = new DrawingRect(0,0,4000,3000);
+        }
+        frame = frame.Clone();
+        frame.Id = "frame-" + Guid.NewGuid().ToString("N");
+        frame.Structured = true;
+        frame.Bounds = FrameGeometry.Around(bounds,margin);
+        PushUndo();
+        _scene.Frames.Add(frame);
+        FitToView();
+        _sk.InvalidateVisual();
+        return true;
+    }
+
     private void DrawDetailViews(SKCanvas canvas)
     {
         SKColor circleColor = ParseColor(_appearance.Frame, new SKColor(143, 164, 188));
@@ -951,11 +994,12 @@ public partial class ContourCanvas : Grid
             using var circlePaint = new SKPaint
             {
                 Style = SKPaintStyle.Stroke,
-                Color = circleColor,
+                Color = _selectedItems.Contains(dv.Id) ? SelectionColor : circleColor,
                 StrokeWidth = 1.5f / _zoom,
                 IsAntialias = true
             };
-            DrawPolyline(canvas, dv.DestinationCircle(), circlePaint);
+            DrawPolyline(canvas, dv.DestinationCircle(), circlePaint, true);
+            if (dv.Caption.Length > 0) DrawText(canvas,dv.CaptionPosition.X,dv.CaptionPosition.Y,dv.CaptionSize,dv.Caption,0f,circlePaint.Color);
 
             using var contentPaint = new SKPaint
             {
@@ -966,7 +1010,7 @@ public partial class ContourCanvas : Grid
             };
             foreach (RenderPolyline rp in dv.Content)
             {
-                DrawPolyline(canvas, rp.Points, contentPaint);
+                DrawPolyline(canvas, rp.Points, contentPaint, rp.Closed);
             }
         }
     }
@@ -1245,14 +1289,16 @@ public partial class ContourCanvas : Grid
         }
         else
         {
-            var content = DetailView.Generate(_model?.Polylines ?? new List<RenderPolyline>(), _detailCenter.Value, _detailRadius, 2f, model);
+            var content = DetailView.Generate(_model?.Polylines ?? new List<RenderPolyline>(), _detailCenter.Value, _detailRadius, _detailFactor, model);
+            if (content.Count == 0) { DrawingStatus?.Invoke("详图区域没有可见轮廓，请重新选择。"); _detailCenter = null; _detailRadius = 0; return; }
             PushUndo();
             _scene.DetailViews.Add(new DetailViewItem
             {
                 Id = "detail-" + Guid.NewGuid().ToString("N").Substring(0, 8),
                 Center = _detailCenter.Value,
                 Radius = _detailRadius,
-                Factor = 2f,
+                Factor = _detailFactor,
+                Label = _detailLabel,
                 Destination = model,
                 Content = content
             });
@@ -1486,6 +1532,11 @@ public partial class ContourCanvas : Grid
             {
                 return h.Id;
             }
+        }
+        foreach (DetailViewItem detail in _scene.DetailViews)
+        {
+            if (Math.Abs(Distance(m,detail.Destination)-detail.Radius*detail.Factor)<=threshold ||
+                detail.Content.Any(p=>DistanceToPolyline(m,p.Points,p.Closed)<=threshold)) return detail.Id;
         }
         // 图框：靠近边框
         foreach (FrameItem f in _scene.Frames)

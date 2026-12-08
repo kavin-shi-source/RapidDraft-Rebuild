@@ -76,14 +76,15 @@ public static class DxfRenderer
         foreach (FrameItem frame in dto.Frames)
         {
             AddRectangle(frame.Bounds, 0.5f);
-            var titleBlock = FrameGeometry.TitleBlock(frame.Bounds);
-            AddRectangle(titleBlock, 0.3f);
-            AddText(new PointF(titleBlock.Left + titleBlock.Width / 2f, titleBlock.Top + titleBlock.Height / 2f),
-                FrameGeometry.TitleTextSize(titleBlock), frame.Title, 0);
+            var title = FrameGeometry.Layout(frame);
+            AddRectangle(title.Bounds,0.3f);
+            foreach (var line in title.Lines) AddLine(line.A,line.B);
+            foreach (var label in title.Labels) AddText(label.Position,label.Size,label.Text,0);
         }
         foreach (DetailViewItem detail in dto.DetailViews)
         {
             AddPolyline(detail.DestinationCircle(), true);
+            if(detail.Caption.Length>0) AddText(detail.CaptionPosition,detail.CaptionSize,detail.Caption,0);
             foreach (var polyline in detail.Content) AddPolyline(polyline.Points, polyline.Closed);
         }
         return document;

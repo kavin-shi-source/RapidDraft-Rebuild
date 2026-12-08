@@ -15,6 +15,12 @@ public sealed class DetailViewItem
 
     public float Factor { get; set; } = 2f;
 
+    public string Label { get; set; } = "";
+    public string Caption => string.IsNullOrWhiteSpace(Label) ? "" :
+        Label + " ×" + Factor.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    public float CaptionSize => Math.Clamp(Radius * Factor * 0.12f, 1f, 500f);
+    public PointF CaptionPosition => new(Destination.X, Destination.Y - Radius * Factor - CaptionSize * 1.5f);
+
     public PointF Destination { get; set; }
 
     /// <summary>放大复制后的内容折线。</summary>
@@ -30,6 +36,7 @@ public sealed class DetailViewItem
         Center = Center,
         Radius = Radius,
         Factor = Factor,
+        Label = Label,
         Destination = Destination,
         Content = Content.Select(p => new RenderPolyline
         {

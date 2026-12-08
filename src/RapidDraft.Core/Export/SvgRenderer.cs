@@ -128,17 +128,19 @@ public static class SvgRenderer
         {
             sb.Append($"  <rect x=\"{F(f.Bounds.Left - minX)}\" y=\"{F(maxY - f.Bounds.Bottom)}\" ")
               .Append($"width=\"{F(f.Bounds.Width)}\" height=\"{F(f.Bounds.Height)}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.5\"/>\n");
-            var tb = FrameGeometry.TitleBlock(f.Bounds);
+            var title = FrameGeometry.Layout(f);
+            var tb = title.Bounds;
             sb.Append($"  <rect x=\"{F(tb.Left - minX)}\" y=\"{F(maxY - tb.Bottom)}\" ")
               .Append($"width=\"{F(tb.Width)}\" height=\"{F(tb.Height)}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.3\"/>\n");
-            var center = new System.Drawing.PointF(tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f);
-            sb.Append(Text(center, 0f, f.Title, FrameGeometry.TitleTextSize(tb), minX, maxY));
+            foreach (var line in title.Lines) sb.Append(Line(line.A,line.B,minX,maxY));
+            foreach (var label in title.Labels) sb.Append(Text(label.Position,0f,label.Text,label.Size,minX,maxY));
         }
 
         // 局部详图：圆 + 放大内容
         foreach (DetailViewItem dv in dto.DetailViews)
         {
             sb.Append(Polyline(dv.DestinationCircle(), minX, maxY));
+            if(dv.Caption.Length>0) sb.Append(Text(dv.CaptionPosition,0f,dv.Caption,dv.CaptionSize,minX,maxY));
             foreach (RenderPolyline rp in dv.Content)
             {
                 var d = new StringBuilder();

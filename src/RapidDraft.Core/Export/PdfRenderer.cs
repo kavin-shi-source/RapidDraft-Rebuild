@@ -123,10 +123,11 @@ public static class PdfRenderer
             foreach (FrameItem f in dto.Frames)
             {
                 canvas.DrawRect(f.Bounds.Left, f.Bounds.Top, f.Bounds.Width, f.Bounds.Height, frameLine);
-                var tb = FrameGeometry.TitleBlock(f.Bounds);
-                canvas.DrawRect(tb.Left, tb.Top, tb.Width, tb.Height, frameThin);
-                DrawText(canvas, tb.Left + tb.Width / 2f, tb.Top + tb.Height / 2f,
-                    FrameGeometry.TitleTextSize(tb), f.Title, 0f);
+                var title = FrameGeometry.Layout(f);
+                var tb = title.Bounds;
+                canvas.DrawRect(tb.Left,tb.Top,tb.Width,tb.Height,frameThin);
+                foreach (var line in title.Lines) canvas.DrawLine(line.A.X,line.A.Y,line.B.X,line.B.Y,frameThin);
+                foreach (var label in title.Labels) DrawText(canvas,label.Position.X,label.Position.Y,label.Size,label.Text,0f);
             }
 
             using var detailCircle = new SKPaint
@@ -145,7 +146,8 @@ public static class PdfRenderer
             };
             foreach (DetailViewItem dv in dto.DetailViews)
             {
-                DrawPolyline(canvas, dv.DestinationCircle(), detailCircle);
+                DrawPolyline(canvas, dv.DestinationCircle(), detailCircle, true);
+                if (dv.Caption.Length>0) DrawText(canvas,dv.CaptionPosition.X,dv.CaptionPosition.Y,dv.CaptionSize,dv.Caption,0f);
                 foreach (RenderPolyline rp in dv.Content)
                 {
                     DrawPolyline(canvas, rp.Points, detailContent, rp.Closed);

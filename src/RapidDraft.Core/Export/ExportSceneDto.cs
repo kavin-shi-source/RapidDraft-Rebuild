@@ -68,6 +68,7 @@ public sealed class ExportSceneDto
         foreach (var detail in DetailViews)
         {
             foreach (var p in detail.DestinationCircle()) Include(p);
+            if(detail.Caption.Length>0) IncludeLabel(detail.CaptionPosition,0,detail.Caption,detail.CaptionSize);
             foreach (var path in detail.Content) foreach (var p in path.Points) Include(p);
         }
         if (bounds.Width <= 0) bounds.Inflate(0.5f, 0);
