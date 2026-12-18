@@ -168,7 +168,7 @@ public sealed class RenderModel
         }
         result.Polylines.AddRange(scene.DrawnPaths);
         result.ColorPlans.AddRange(ColorPlans);
-        var points = result.Polylines.SelectMany(p => p.Points)
+        var points = result.Polylines.SelectMany(p => p.BoundsPoints())
             .Concat(result.ColorPlans.SelectMany(t => new[] { t.P1, t.P2, t.P3 }));
         bool any = false;
         float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
@@ -187,7 +187,7 @@ public sealed class RenderModel
         var result=new RenderModel();
         result.Polylines.AddRange(Polylines.Where(p=>LayerLibrary.Resolve(p,scene,layers)?.Visible!=false));
         result.ColorPlans.AddRange(ColorPlans);
-        var points=result.Polylines.SelectMany(p=>p.Points).Concat(ColorPlans.SelectMany(t=>new[]{t.P1,t.P2,t.P3})).ToList();
+        var points=result.Polylines.SelectMany(p=>p.BoundsPoints()).Concat(ColorPlans.SelectMany(t=>new[]{t.P1,t.P2,t.P3})).ToList();
         if(points.Count>0)result.Bounds=RectangleF.FromLTRB(points.Min(p=>p.X),points.Min(p=>p.Y),points.Max(p=>p.X),points.Max(p=>p.Y));
         return result;
     }

@@ -179,4 +179,61 @@ public class SvgDxfTests
         var dxf = ReadDxf(dto);
         Assert.Equal("粗线", Assert.Single(dxf.Entities.Polylines2D).Layer.Name);
     }
+
+    [Fact]
+    public void SvgPaintsSolidBelowAnnotationsAndStylesDetailsAndFrameLines()
+    {
+        var dto = new ExportSceneDto();
+        dto.Hatches.Add(new HatchItem
+        {
+            Pattern = new PatPattern { Name = "Solid" },
+            Region = { new(0, 0), new(100, 0), new(100, 100), new(0, 100) }
+        });
+        dto.Texts.Add(new TextItem { Position = new(25, 25), Value = "visible", Size = 4 });
+        dto.Frames.Add(new FrameItem { Structured = true, Bounds = new(0, 0, 200, 200) });
+        dto.DetailViews.Add(new DetailViewItem
+        {
+            Radius = 10, Destination = new(120, 120),
+            Content = { new RenderPolyline { HiddenLine = true, Points = { new(115, 120), new(125, 120) } } }
+        });
+        string svg = SvgRenderer.Render(dto);
+        var xml = System.Xml.Linq.XDocument.Parse(svg);
+        var detail = Assert.Single(xml.Descendants().Where(x => x.Attribute("stroke-dasharray") != null));
+        Assert.Equal("none", detail.Attribute("fill")?.Value);
+        Assert.Equal("#000000", detail.Attribute("stroke")?.Value);
+        Assert.Equal(4, xml.Descendants().Count(x => x.Name.LocalName == "line" &&
+            x.Parent?.Attribute("stroke")?.Value == "#000000"));
+        Assert.Contains("visible", svg);
+        Assert.Contains("evenodd", svg);
+        Assert.True(svg.IndexOf("evenodd", StringComparison.Ordinal) < svg.IndexOf("visible", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1,0)]
+    [InlineData(-1,0)]
+    [InlineData(0,1)]
+    [InlineData(0,-1)]
+    public void LeaderBaseFollowsFirstNonzeroSegment(int x, int y)
+    {
+        var leader = new LeaderItem { Points = new() { new(), new(), new(1000*x,1000*y), new(500,500) } };
+        var arrow = LeaderGeometry.Arrow(leader);
+        Assert.Equal(98f*x, (arrow[1].X + arrow[2].X)/2, 3);
+        Assert.Equal(98f*y, (arrow[1].Y + arrow[2].Y)/2, 3);
+        var bounds = new ExportSceneDto { Leaders = { leader } }.BoundsIncludingDimensions();
+        Assert.All(arrow, p => { Assert.InRange(p.X, bounds.Left, bounds.Right); Assert.InRange(p.Y, bounds.Top, bounds.Bottom); });
+    }
+
+    [Fact]
+    public void AnalyticalBoundsSurviveRotatedSampling()
+    {
+        var circle = new RapidDraft.Core.Geometry.DrawingCurve(new(), 150, 150, Math.PI/90, 0, Math.Tau);
+        var path = new RenderPolyline { Curve = circle, Points = circle.Sample() };
+        var scene = new CanvasScene { DrawnPaths = { path } };
+        Assert.Equal(300f, new RenderModel().WithEdits(scene).Bounds.Width);
+        var ellipse = circle with { RadiusY = 50, Rotation = Math.PI/2 };
+        Assert.Equal(50f, ellipse.Extrema().Max(p => p.X), 3);
+        var arc = circle with { Rotation = 0, Start = Math.PI/4, Sweep = -Math.PI/2 };
+        Assert.True(arc.Extrema().Min(p => p.X) > 100);
+        Assert.Equal(150f, arc.Extrema().Max(p => p.X), 3);
+    }
 }

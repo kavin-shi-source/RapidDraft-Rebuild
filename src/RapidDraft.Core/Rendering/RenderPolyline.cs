@@ -21,6 +21,8 @@ public sealed class RenderPolyline
 
     public List<PointF> Points { get; set; } = new List<PointF>();
 
+    public IEnumerable<PointF> BoundsPoints() => Curve is { IsValid: true } ? Curve.Extrema() : Points;
+
     public RenderPolyline Clone() => new()
     {
         ObjectId = ObjectId, PathId = PathId, View = View, Closed = Closed,

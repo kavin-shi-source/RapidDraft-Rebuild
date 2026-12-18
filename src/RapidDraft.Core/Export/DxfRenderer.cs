@@ -65,7 +65,7 @@ public static class DxfRenderer
             var points = leader.EffectivePoints;
             if (points.Count < 2) continue;
             AddPolyline(points);
-            AddSolid(DimensionGeometry.FilledArrow(points[0], LeaderGeometry.ArrowDirection(leader), LeaderGeometry.ArrowSize(leader)));
+            AddSolid(LeaderGeometry.Arrow(leader));
             AddText(points[^1], leader.TextSize, leader.Text, 0);
         }
         foreach (HatchItem hatch in dto.Hatches)
@@ -85,7 +85,7 @@ public static class DxfRenderer
         {
             AddPolyline(detail.DestinationCircle(), true);
             if(detail.Caption.Length>0) AddText(detail.CaptionPosition,detail.CaptionSize,detail.Caption,0);
-            foreach (var polyline in detail.Content) AddPolyline(polyline.Points, polyline.Closed);
+            foreach (var polyline in detail.Content) AddPolyline(polyline.Points, polyline.Closed, dashed: polyline.HiddenLine);
         }
         return document;
 

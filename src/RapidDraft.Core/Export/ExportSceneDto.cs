@@ -57,6 +57,7 @@ public sealed class ExportSceneDto
         {
             var points = leader.EffectivePoints;
             foreach (var p in points) Include(p);
+            foreach (var p in LeaderGeometry.Arrow(leader)) Include(p);
             if (points.Count > 0) IncludeLabel(points[^1], 0, leader.Text, leader.TextSize);
         }
         foreach (var hatch in Hatches) foreach (var p in hatch.Region) Include(p);

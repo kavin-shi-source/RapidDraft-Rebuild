@@ -27,6 +27,18 @@ public sealed record DrawingCurve(PointF Center, double RadiusX, double RadiusY,
         return offset <= Math.Abs(Sweep) + 1e-7 || Math.Tau - offset <= 1e-7;
     }
 
+    /// <summary>Endpoints and in-sweep stationary points of each world coordinate.</summary>
+    public IEnumerable<PointF> Extrema()
+    {
+        yield return At(Start);
+        yield return At(Start + Sweep);
+        double cos = Math.Cos(Rotation), sin = Math.Sin(Rotation);
+        double x = Math.Atan2(-RadiusY * sin, RadiusX * cos);
+        double y = Math.Atan2(RadiusY * cos, RadiusX * sin);
+        foreach (double parameter in new[] { x, x + Math.PI, y, y + Math.PI })
+            if (Contains(parameter)) yield return At(parameter);
+    }
+
     public List<PointF> Sample()
     {
         double step = 2 * Math.Acos(Math.Clamp(1 - 0.1 / Math.Max(RadiusX, RadiusY), -1, 1));

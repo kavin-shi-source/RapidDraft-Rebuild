@@ -52,6 +52,27 @@ public static class PdfRenderer
                 canvas.DrawPath(path, paint);
             }
 
+            using var hatchLine = new SKPaint
+            {
+                Style = SKPaintStyle.Stroke,
+                Color = new SKColor(128, 128, 128),
+                StrokeWidth = Math.Max(0.05f, 0.13f) / modelToPaper,
+                IsAntialias = true
+            };
+            foreach (HatchItem h in dto.Hatches)
+            {
+                if(h.IsSolid)
+                {
+                    using var solid=new SKPaint{Color=new SKColor(128,128,128),Style=SKPaintStyle.Fill,IsAntialias=true};
+                    foreach(var triangle in HatchRegionFinder.Triangles(h)){using var path=PolyPath(triangle);canvas.DrawPath(path,solid);}
+                    continue;
+                }
+                foreach (HatchSegment s in h.Segments(1f))
+                {
+                    canvas.DrawLine(s.A.X, s.A.Y, s.B.X, s.B.Y, hatchLine);
+                }
+            }
+
             foreach (ExportPolylineDto p in dto.Polylines)
             {
                 DrawPolyline(canvas, p, modelToPaper, monochromeLines);
@@ -80,30 +101,9 @@ public static class PdfRenderer
                 List<System.Drawing.PointF> pts = l.EffectivePoints;
                 if (pts.Count < 2) continue;
                 DrawPolyline(canvas, pts, thin);
-                using var arrow = ArrowPath(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l));
+                using var arrow = PolyPath(LeaderGeometry.Arrow(l));
                 canvas.DrawPath(arrow, fill);
                 DrawText(canvas, pts[^1].X, pts[^1].Y, l.TextSize, l.Text, 0f);
-            }
-
-            using var hatchLine = new SKPaint
-            {
-                Style = SKPaintStyle.Stroke,
-                Color = new SKColor(128, 128, 128),
-                StrokeWidth = Math.Max(0.05f, 0.13f) / modelToPaper,
-                IsAntialias = true
-            };
-            foreach (HatchItem h in dto.Hatches)
-            {
-                if(h.IsSolid)
-                {
-                    using var solid=new SKPaint{Color=new SKColor(128,128,128),Style=SKPaintStyle.Fill,IsAntialias=true};
-                    foreach(var triangle in HatchRegionFinder.Triangles(h)){using var path=PolyPath(triangle);canvas.DrawPath(path,solid);}
-                    continue;
-                }
-                foreach (HatchSegment s in h.Segments(1f))
-                {
-                    canvas.DrawLine(s.A.X, s.A.Y, s.B.X, s.B.Y, hatchLine);
-                }
             }
 
             using var frameLine = new SKPaint
@@ -144,12 +144,14 @@ public static class PdfRenderer
                 StrokeWidth = Math.Max(0.2f, 0.13f) / modelToPaper,
                 IsAntialias = true
             };
+            using var detailDash = SKPathEffect.CreateDash(new[] { 2f / modelToPaper, 1f / modelToPaper }, 0f);
             foreach (DetailViewItem dv in dto.DetailViews)
             {
                 DrawPolyline(canvas, dv.DestinationCircle(), detailCircle, true);
                 if (dv.Caption.Length>0) DrawText(canvas,dv.CaptionPosition.X,dv.CaptionPosition.Y,dv.CaptionSize,dv.Caption,0f);
                 foreach (RenderPolyline rp in dv.Content)
                 {
+                    detailContent.PathEffect = rp.HiddenLine ? detailDash : null;
                     DrawPolyline(canvas, rp.Points, detailContent, rp.Closed);
                 }
             }
@@ -242,26 +244,6 @@ public static class PdfRenderer
         var metrics = font.Metrics;
         canvas.DrawText(value, 0f, -(metrics.Ascent + metrics.Descent) / 2f, SKTextAlign.Center, font, text);
         canvas.Restore();
-    }
-
-    private static SKPath ArrowPath(System.Drawing.PointF tip, System.Drawing.PointF dir, float size)
-    {
-        var poly = DimensionGeometry.FilledArrow(tip, dir, size);
-        var path = new SKPath();
-        for (int i = 0; i < poly.Count; i++)
-        {
-            var p = poly[i];
-            if (i == 0)
-            {
-                path.MoveTo(p.X, p.Y);
-            }
-            else
-            {
-                path.LineTo(p.X, p.Y);
-            }
-        }
-        path.Close();
-        return path;
     }
 
     private static SKColor PaperColor(ExportPolylineDto p, bool monochrome)

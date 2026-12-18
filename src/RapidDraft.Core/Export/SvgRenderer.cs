@@ -36,6 +36,28 @@ public static class SvgRenderer
               .Append($"fill=\"{fill}\" fill-opacity=\"{F(t.A / 255f)}\" stroke=\"none\"/>\n");
         }
 
+        // 填充：线族图案 → 线段，实心区域使用奇偶规则保留孔洞
+        sb.Append("  <g fill=\"none\" stroke=\"#808080\">\n");
+        foreach (HatchItem h in dto.Hatches)
+        {
+            if(h.IsSolid)
+            {
+                var d=new StringBuilder();
+                foreach(var ring in new[]{h.Region}.Concat(h.Holes))
+                {
+                    for(int i=0;i<ring.Count;i++)d.Append(i==0?"M ":"L ").Append(F(Sx(ring[i],minX))).Append(' ').Append(F(Sy(ring[i],maxY))).Append(' ');
+                    d.Append("Z ");
+                }
+                sb.Append("    <path d=\"").Append(d).Append("\" fill=\"#808080\" fill-rule=\"evenodd\" stroke=\"none\"/>\n");
+                continue;
+            }
+            foreach (HatchSegment s in h.Segments(1f))
+            {
+                sb.Append(Line(s.A, s.B, minX, maxY));
+            }
+        }
+        sb.Append("  </g>\n");
+
         foreach (ExportPolylineDto p in dto.Polylines)
         {
             var d = new StringBuilder();
@@ -96,32 +118,10 @@ public static class SvgRenderer
             List<System.Drawing.PointF> pts = l.EffectivePoints;
             sb.Append("  <g fill=\"#000000\" stroke=\"#000000\">\n");
             sb.Append(Polyline(pts, minX, maxY));
-            sb.Append(Polygon(DimensionGeometry.FilledArrow(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), minX, maxY));
+            sb.Append(Polygon(LeaderGeometry.Arrow(l), minX, maxY));
             sb.Append("  </g>\n");
             sb.Append(Text(pts[^1], 0f, l.Text, l.TextSize, minX, maxY));
         }
-
-        // 填充：线族图案 → 线段（Solid 图案本阶段跳过）
-        sb.Append("  <g fill=\"none\" stroke=\"#808080\">\n");
-        foreach (HatchItem h in dto.Hatches)
-        {
-            if(h.IsSolid)
-            {
-                var d=new StringBuilder();
-                foreach(var ring in new[]{h.Region}.Concat(h.Holes))
-                {
-                    for(int i=0;i<ring.Count;i++)d.Append(i==0?"M ":"L ").Append(F(Sx(ring[i],minX))).Append(' ').Append(F(Sy(ring[i],maxY))).Append(' ');
-                    d.Append("Z ");
-                }
-                sb.Append("    <path d=\"").Append(d).Append("\" fill=\"#808080\" fill-rule=\"evenodd\" stroke=\"none\"/>\n");
-                continue;
-            }
-            foreach (HatchSegment s in h.Segments(1f))
-            {
-                sb.Append(Line(s.A, s.B, minX, maxY));
-            }
-        }
-        sb.Append("  </g>\n");
 
         // 图框：外框 + 标题栏 + 标题文字
         foreach (FrameItem f in dto.Frames)
@@ -132,7 +132,9 @@ public static class SvgRenderer
             var tb = title.Bounds;
             sb.Append($"  <rect x=\"{F(tb.Left - minX)}\" y=\"{F(maxY - tb.Bottom)}\" ")
               .Append($"width=\"{F(tb.Width)}\" height=\"{F(tb.Height)}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.3\"/>\n");
+            sb.Append("  <g stroke=\"#000000\" fill=\"none\">\n");
             foreach (var line in title.Lines) sb.Append(Line(line.A,line.B,minX,maxY));
+            sb.Append("  </g>\n");
             foreach (var label in title.Labels) sb.Append(Text(label.Position,0f,label.Text,label.Size,minX,maxY));
         }
 
@@ -155,7 +157,7 @@ public static class SvgRenderer
                     d.Append('Z');
                 }
                 float w = rp.HiddenLine ? 0.15f : 0.2f;
-                sb.Append("    <path d=\"").Append(d).Append("\" stroke-width=\"").Append(F(w)).Append('"');
+                sb.Append("    <path d=\"").Append(d).Append("\" stroke=\"#000000\" fill=\"none\" stroke-width=\"").Append(F(w)).Append('"');
                 if (rp.HiddenLine)
                 {
                     sb.Append(" stroke-dasharray=\"0.4,0.3\"");

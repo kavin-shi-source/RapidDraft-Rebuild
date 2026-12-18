@@ -518,6 +518,7 @@ public partial class ContourCanvas : Grid
         canvas.SetMatrix(ViewMatrix(scaleX, scaleY));
         DrawGrid(canvas);
         DrawColorPlans(canvas);
+        DrawHatches(canvas);
         DrawPaths(canvas);
         DrawDrawingPreview(canvas);
         DrawDimensions(canvas);
@@ -525,7 +526,6 @@ public partial class ContourCanvas : Grid
         DrawTexts(canvas);
         DrawLeaders(canvas);
         DrawLeaderPreview(canvas);
-        DrawHatches(canvas);
         DrawFrames(canvas);
         DrawDetailViews(canvas);
         canvas.Restore();
@@ -763,7 +763,8 @@ public partial class ContourCanvas : Grid
         using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = color, IsAntialias = true };
         foreach (List<DrawingPoint> poly in g.Arrows)
         {
-            canvas.DrawPath(PolyPath(poly), fill);
+            using var arrow = PolyPath(poly);
+            canvas.DrawPath(arrow, fill);
         }
         foreach ((DrawingPoint pos, float rot, string text) in g.Texts)
         {
@@ -838,7 +839,8 @@ public partial class ContourCanvas : Grid
             };
             using var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = color, IsAntialias = true };
             DrawPolyline(canvas, pts, line);
-            canvas.DrawPath(ArrowPath(pts[0], LeaderGeometry.ArrowDirection(l), LeaderGeometry.ArrowSize(l)), fill);
+            using var arrow = PolyPath(LeaderGeometry.Arrow(l));
+            canvas.DrawPath(arrow, fill);
             DrawText(canvas, pts[^1].X, pts[^1].Y, l.TextSize, l.Text, 0f, color);
         }
     }
@@ -925,7 +927,7 @@ public partial class ContourCanvas : Grid
         var dims = _model.Polylines.Where(p => !p.HiddenLine && p.Points.Count >= 2 && (!selectedOnly || _selection.Contains(p.PathId)))
             .GroupBy(p => p.View)
             .SelectMany(view => AutoDimension.Generate(view.GroupBy(p => p.ObjectId)
-                .Select(obj => PolyBounds(obj.SelectMany(p => p.Points).ToList())).ToList(), options))
+                .Select(obj => PolyBounds(obj.SelectMany(p => p.BoundsPoints()).ToList())).ToList(), options))
             .ToList();
         if (dims.Count == 0) return 0;
         PushUndo();
@@ -965,7 +967,7 @@ public partial class ContourCanvas : Grid
         {
             var paths = SelectedPaths();
             if (paths.Count == 0) return false;
-            bounds = PolyBounds(paths.SelectMany(p => p.Points).ToList());
+            bounds = PolyBounds(paths.SelectMany(p => p.BoundsPoints()).ToList());
         }
         else
         {
@@ -1012,6 +1014,7 @@ public partial class ContourCanvas : Grid
             };
             foreach (RenderPolyline rp in dv.Content)
             {
+                contentPaint.PathEffect = rp.HiddenLine ? _dashEffect : null;
                 DrawPolyline(canvas, rp.Points, contentPaint, rp.Closed);
             }
         }
@@ -1050,26 +1053,6 @@ public partial class ContourCanvas : Grid
         var metrics = font.Metrics;
         canvas.DrawText(value, 0f, -(metrics.Ascent + metrics.Descent) / 2f, SKTextAlign.Center, font, paint);
         canvas.Restore();
-    }
-
-    private static SKPath ArrowPath(DrawingPoint tip, DrawingPoint dir, float size)
-    {
-        var poly = DimensionGeometry.FilledArrow(tip, dir, size);
-        var path = new SKPath();
-        for (int i = 0; i < poly.Count; i++)
-        {
-            var p = poly[i];
-            if (i == 0)
-            {
-                path.MoveTo(p.X, p.Y);
-            }
-            else
-            {
-                path.LineTo(p.X, p.Y);
-            }
-        }
-        path.Close();
-        return path;
     }
 
     private void DrawRubberBand(SKCanvas canvas)
@@ -1499,7 +1482,11 @@ public partial class ContourCanvas : Grid
         // 引线：点到线距离
         foreach (LeaderItem l in _scene.Leaders)
         {
-            if (DistanceToSegment(m, l.Start, l.End) <= threshold)
+            var points = l.EffectivePoints;
+            var arrow = LeaderGeometry.Arrow(l);
+            if (DistanceToPolyline(m, points, false) <= threshold || Polygon.Contains(arrow, m) ||
+                DistanceToPolyline(m, arrow, true) <= threshold ||
+                DimensionCollisionLayout.LabelBounds(points[^1], 0, l.Text, l.TextSize).Contains(m))
             {
                 return l.Id;
             }
@@ -1513,16 +1500,20 @@ public partial class ContourCanvas : Grid
             }
         }
         // Give relocated dimension labels priority over nearby extension lines.
-        foreach (DimensionItem d in _scene.Dimensions.AsEnumerable().Reverse())
-            if (DimensionCollisionLayout.HitText(DimensionGeometry.Compute(d, _dimensionStyle), m, threshold)) return d.Id;
-        // 尺寸：点到尺寸线/延伸线/文字
-        foreach (DimensionItem d in _scene.Dimensions)
+        var geometries = new List<(DimensionItem, DimensionGeometry)>();
+        foreach (DimensionItem item in _scene.Dimensions.AsEnumerable().Reverse())
         {
-            DimensionGeometry g = DimensionGeometry.Compute(d, _dimensionStyle);
+            var geometry = DimensionGeometry.Compute(item, _dimensionStyle);
+            if (DimensionCollisionLayout.HitText(geometry, m, threshold)) return item.Id;
+            geometries.Add((item, geometry));
+        }
+        geometries.Reverse();
+        // 尺寸：点到尺寸线/延伸线/文字
+        foreach (var (d, g) in geometries)
+        {
             if (g.Lines.Any(l => DistanceToSegment(m, l.A, l.B) <= threshold) ||
                 g.Arcs.Any(a => DistanceToPolyline(m, a, false) <= threshold) ||
-                g.Arrows.Any(a => DistanceToPolyline(m, a, true) <= threshold || Polygon.Contains(a, m)) ||
-                DimensionCollisionLayout.HitText(g, m, threshold))
+                g.Arrows.Any(a => DistanceToPolyline(m, a, true) <= threshold || Polygon.Contains(a, m)))
             {
                 return d.Id;
             }
@@ -1574,7 +1565,9 @@ public partial class ContourCanvas : Grid
         foreach (LeaderItem l in _scene.Leaders)
         {
             if (!_selectedItems.Contains(l.Id)) continue;
-            boxes.Add(PolyBounds(new[] { l.Start, l.End }));
+            var points = l.EffectivePoints;
+            boxes.Add(DrawingRect.Union(PolyBounds(points.Concat(LeaderGeometry.Arrow(l)).ToList()),
+                DimensionCollisionLayout.LabelBounds(points[^1], 0, l.Text, l.TextSize)));
             moves.Add((dx, dy) => l.Translate(dx, dy));
         }
         foreach (HatchItem h in _scene.Hatches)
@@ -1655,7 +1648,7 @@ public partial class ContourCanvas : Grid
         {
             for (int i = 0; i < _model.Polylines.Count; i++)
             {
-                DrawingRect bbox = PolyBounds(_model.Polylines[i].Points);
+                DrawingRect bbox = PolyBounds(_model.Polylines[i].BoundsPoints().ToList());
                 var path = _model.Polylines[i];
                 var window = DrawingRect.FromLTRB(minX, minY, maxX, maxY);
                 if(IsLocked(path))continue;
