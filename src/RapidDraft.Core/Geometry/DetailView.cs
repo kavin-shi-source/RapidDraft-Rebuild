@@ -7,7 +7,10 @@ namespace RapidDraft.Core.Geometry;
 public static class DetailView
 {
     public static List<RenderPolyline> Generate(IReadOnlyList<RenderPolyline> source, PointF center,
-        float radius, float factor, PointF destination)
+        float radius, float factor, PointF destination) => Generate(source, center, radius, factor, destination, null);
+
+    public static List<RenderPolyline> Generate(IReadOnlyList<RenderPolyline> source, PointF center,
+        float radius, float factor, PointF destination, Func<RenderPolyline, bool>? dashed)
     {
         var result = new List<RenderPolyline>();
         if (!float.IsFinite(radius) || !float.IsFinite(factor) || radius <= 0 || factor <= 0) return result;
@@ -41,7 +44,7 @@ public static class DetailView
             {
                 var pts=points.Select(p=>new PointF(destination.X+(p.X-center.X)*factor,destination.Y+(p.Y-center.Y)*factor)).ToList();
                 if(pts.Count<2)return;
-                result.Add(new RenderPolyline {ObjectId=path.ObjectId+"-detail",View=path.View,Closed=closed,HiddenLine=path.HiddenLine,Points=pts});
+                result.Add(new RenderPolyline {ObjectId=path.ObjectId+"-detail",View=path.View,Closed=closed,HiddenLine=dashed?.Invoke(path) ?? path.HiddenLine,Points=pts});
             }
         }
         return result;

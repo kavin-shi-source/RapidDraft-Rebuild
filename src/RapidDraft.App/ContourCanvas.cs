@@ -81,6 +81,7 @@ public partial class ContourCanvas : Grid
 
     private void SetRevision(long revision)
     {
+        _pickCandidates.Clear();
         Revision = revision;
         RevisionChanged?.Invoke();
     }
@@ -165,6 +166,7 @@ public partial class ContourCanvas : Grid
             return;
         }
         PushUndo();
+        if (_layersById.TryGetValue(layerId, out var layer) && !layer.Visible) _scene.MarkGeometryChanged();
         foreach (string id in _selection)
         {
             _scene.LayerAssignments[id] = layerId;
@@ -361,6 +363,7 @@ public partial class ContourCanvas : Grid
 
     public void SetTool(CanvasTool tool)
     {
+        _pickCandidates.Clear();
         _tool = tool;
         _dimKind = tool switch
         {
@@ -1318,7 +1321,7 @@ public partial class ContourCanvas : Grid
         }
         else
         {
-            var content = DetailView.Generate(_model?.Polylines ?? new List<RenderPolyline>(), _detailCenter.Value, _detailRadius, _detailFactor, model);
+            var content = DetailView.Generate(_model?.Polylines ?? new List<RenderPolyline>(), _detailCenter.Value, _detailRadius, _detailFactor, model, path => ResolveLayer(path)?.Dashed ?? path.HiddenLine);
             if (content.Count == 0) { DrawingStatus?.Invoke("详图区域没有可见轮廓，请重新选择。"); _detailCenter = null; _detailRadius = 0; return; }
             PushUndo();
             _scene.DetailViews.Add(new DetailViewItem
@@ -1471,54 +1474,60 @@ public partial class ContourCanvas : Grid
         _sk.InvalidateVisual();
     }
 
-    private void SelectAt(System.Windows.Point screen, bool additive)
-    {
-        DrawingPoint m = ScreenToModel(screen);
-        float threshold = 6f / _zoom;
+    private readonly List<(string Id, bool Path)> _pickCandidates = new();
+    private int _pickIndex;
 
+    private void SelectAt(System.Windows.Point screen, bool additive) =>
+        SelectAtModel(ScreenToModel(screen), 6f / _zoom, additive);
+
+    internal void SelectAtModel(DrawingPoint point, float threshold, bool additive)
+    {
+        _pickCandidates.Clear();
+        _pickIndex = 0;
         if (!additive)
         {
             _selection.Clear();
             _selectedItems.Clear();
         }
+        // Foreground annotations first, then the nearest editable lines, then fill interiors.
+        if (HitTestUserItem(point, threshold) is string annotation)
+            _pickCandidates.Add((annotation, false));
+        var lines = new List<(string Id, float Distance)>();
+        foreach (var path in EffectiveModel.Polylines)
+        {
+            if (IsLocked(path)) continue;
+            float distance = DistanceToPolyline(point, path.Points, path.Closed);
+            if (distance <= threshold) lines.Add((path.PathId, distance));
+        }
+        foreach (var hit in lines.OrderBy(hit => hit.Distance))
+            _pickCandidates.Add((hit.Id, true));
+        foreach (var hatch in _scene.Hatches.AsEnumerable().Reverse())
+            if (hatch.Region.Count >= 3 && hatch.Contains(point)) _pickCandidates.Add((hatch.Id, false));
 
-        // 先查用户标注项（位于轮廓之上）
-        string? itemId = HitTestUserItem(m, threshold);
-        if (itemId != null)
-        {
-            if (!additive) _selection.Clear();
-            if (!_selectedItems.Add(itemId))
-            {
-                _selectedItems.Remove(itemId);
-            }
-            return;
-        }
+        if (_pickCandidates.Count == 0) return;
+        ApplyPick(additive);
+        if (additive) _pickCandidates.Clear();
+        else if (_pickCandidates.Count > 1)
+            DrawingStatus?.Invoke($"此处有 {_pickCandidates.Count} 个候选对象，按 Tab 切换。");
+    }
 
-        // 再查轮廓
-        int best = -1;
-        float bestDist = float.MaxValue;
-        if (_model != null)
-        {
-            for (int i = 0; i < _model.Polylines.Count; i++)
-            {
-                if(IsLocked(_model.Polylines[i]))continue;
-                float d = DistanceToPolyline(m, _model.Polylines[i].Points, _model.Polylines[i].Closed);
-                if (d < bestDist)
-                {
-                    bestDist = d;
-                    best = i;
-                }
-            }
-        }
-        string? polyId = best >= 0 && bestDist <= threshold ? _ids[best] : null;
-        if (!additive)
-        {
-            _selectedItems.Clear();
-        }
-        if (polyId != null)
-        {
-            SelectPathGroup(polyId,additive);
-        }
+    private void ApplyPick(bool additive)
+    {
+        var (id, path) = _pickCandidates[_pickIndex];
+        if (path) SelectPathGroup(id, additive);
+        else if (!_selectedItems.Add(id) && additive) _selectedItems.Remove(id);
+        _sk.InvalidateVisual();
+    }
+
+    internal bool CyclePick()
+    {
+        if (_tool != CanvasTool.Select || _pickCandidates.Count < 2 || _boxSelecting || _panning) return false;
+        _pickIndex = (_pickIndex + 1) % _pickCandidates.Count;
+        _selection.Clear();
+        _selectedItems.Clear();
+        ApplyPick(false);
+        DrawingStatus?.Invoke($"当前选择 {_pickIndex + 1}/{_pickCandidates.Count}，按 Tab 继续切换。");
+        return true;
     }
 
     private string? HitTestUserItem(DrawingPoint m, float threshold)
@@ -1538,7 +1547,9 @@ public partial class ContourCanvas : Grid
         // 文本：点到位置
         foreach (TextItem t in _scene.Texts)
         {
-            if (Distance(m, t.Position) <= Math.Max(t.Size, threshold))
+            var bounds = DimensionCollisionLayout.LabelBounds(t.Position, t.Rotation, t.Value, t.Size, 0);
+            bounds.Inflate(threshold, threshold);
+            if (bounds.Contains(m))
             {
                 return t.Id;
             }
@@ -1560,14 +1571,6 @@ public partial class ContourCanvas : Grid
                 g.Arrows.Any(a => DistanceToPolyline(m, a, true) <= threshold || Polygon.Contains(a, m)))
             {
                 return d.Id;
-            }
-        }
-        // 填充：点在区域内
-        foreach (HatchItem h in _scene.Hatches)
-        {
-            if (h.Region.Count >= 3 && h.Contains(m))
-            {
-                return h.Id;
             }
         }
         foreach (DetailViewItem detail in _scene.DetailViews)
@@ -1646,6 +1649,13 @@ public partial class ContourCanvas : Grid
         _sk.InvalidateVisual();
     }
 
+    internal void AcceptGeometryReview()
+    {
+        if (!_scene.NeedsGeometryReview) return;
+        PushUndo();
+        _scene.NeedsGeometryReview = false;
+    }
+
     public void DeleteSelected()
     {
         if (_selectedItems.Count == 0 && _selection.Count == 0) return;
@@ -1657,6 +1667,7 @@ public partial class ContourCanvas : Grid
         _scene.Hatches.RemoveAll(h => _selectedItems.Contains(h.Id));
         _scene.Frames.RemoveAll(f => _selectedItems.Contains(f.Id));
         _scene.DetailViews.RemoveAll(dv => _selectedItems.Contains(dv.Id));
+        _scene.ClearReviewIfEmpty();
         _selectedItems.Clear();
         _selection.Clear();
         RefreshGeometry();
@@ -1675,6 +1686,7 @@ public partial class ContourCanvas : Grid
 
     private void BoxSelect(System.Windows.Point a, System.Windows.Point b, bool additive)
     {
+        _pickCandidates.Clear();
         DrawingPoint ma = ScreenToModel(a);
         DrawingPoint mb = ScreenToModel(b);
         float minX = Math.Min(ma.X, mb.X);

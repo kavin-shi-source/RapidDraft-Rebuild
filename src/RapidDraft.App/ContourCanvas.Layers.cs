@@ -34,7 +34,15 @@ public partial class ContourCanvas
     public bool UpdateLayerDefinitions(IReadOnlyList<ExportLayerInfo> layers)
     {
         if(!LayerLibrary.Valid(layers))return false;
-        PushUndo();_scene.LayerDefinitions=layers.Select(l=>l.Clone()).ToList();RefreshGeometry();return true;
+        var hidden = layers.Where(layer => !layer.Visible).Select(layer => layer.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool hidesGeometry = hidden.Count > 0 && EffectiveModel.Polylines.Any(path =>
+            RapidDraft.Core.Geometry.DrawingPathEditor.LayerOf(_scene, path) is string id && hidden.Contains(id));
+        PushUndo();
+        if (hidesGeometry) _scene.MarkGeometryChanged();
+        _scene.LayerDefinitions = layers.Select(layer => layer.Clone()).ToList();
+        RefreshGeometry();
+        return true;
     }
 
     private IEnumerable<string> GroupMembers(string pathId)

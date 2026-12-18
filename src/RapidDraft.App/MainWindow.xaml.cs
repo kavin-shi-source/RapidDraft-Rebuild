@@ -102,8 +102,39 @@ public partial class MainWindow : Window
             LoadFile(path);
             if (IsModified || Canvas.Scene.Texts.Count != 1 || Canvas.EffectiveModel.Polylines.Count != 1)
                 throw new InvalidOperationException("Startup project did not round-trip.");
+            VerifySelectionAndReview();
         }
         finally { Directory.Delete(directory, true); }
+    }
+
+    private static void VerifySelectionAndReview()
+    {
+        var canvas = new ContourCanvas();
+        var line = DrawingPathEditor.Create(new PointF[] { new(0, 50), new(100, 50) }, false)!;
+        canvas.Scene.DrawnPaths.Add(line);
+        canvas.Scene.Hatches.Add(new HatchItem
+        {
+            Id = "test-fill", Pattern = PatHatchPatterns.Solid(),
+            Region = { new(0,0), new(100,0), new(100,100), new(0,100) }
+        });
+        canvas.SetModel(new RenderModel());
+        canvas.SelectAtModel(new(50, 50), 1, false);
+        if (!canvas.SelectedIds.Contains(line.PathId) || !canvas.CyclePick() || canvas.SelectedIds.Count != 0)
+            throw new InvalidOperationException("Contour/fill selection order failed.");
+        canvas.DeleteSelected();
+        if (canvas.Scene.Hatches.Count != 0 || canvas.EffectiveModel.Polylines.Count != 1)
+            throw new InvalidOperationException("Tab did not select the underlying fill.");
+        canvas.Undo();
+        canvas.SelectAtModel(new(50, 50), 1, false);
+        canvas.AssignLayerToSelection("thin");
+        var layers = LayerLibrary.Defaults();
+        layers[0].Visible = false;
+        canvas.UpdateLayerDefinitions(layers);
+        if (!canvas.Scene.NeedsGeometryReview) throw new InvalidOperationException("Hidden geometry missed review.");
+        canvas.AcceptGeometryReview();
+        if (canvas.Scene.NeedsGeometryReview) throw new InvalidOperationException("Review was not recorded.");
+        canvas.Undo();
+        if (!canvas.Scene.NeedsGeometryReview) throw new InvalidOperationException("Review undo failed.");
     }
 
     private void PopulateAlignCombo()
@@ -141,6 +172,12 @@ public partial class MainWindow : Window
         }
         if (Keyboard.FocusedElement is TextBoxBase &&
             !(e.Key == Key.S && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))) return;
+        if (e.Key == Key.Tab && Keyboard.Modifiers == ModifierKeys.None &&
+            Canvas.IsKeyboardFocusWithin && Canvas.CyclePick())
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.F8) { OrthoToggle.IsChecked = !Canvas.OrthoEnabled; Canvas.SetOrtho(OrthoToggle.IsChecked == true); e.Handled = true; return; }
         if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
         { StatusText.Text = Canvas.CopyGeometryToClipboard() ? "已复制选中轮廓到内部剪贴板。" : "请先选中轮廓。"; e.Handled = true; return; }
@@ -723,9 +760,12 @@ public partial class MainWindow : Window
         if (!scene.NeedsGeometryReview) return true;
         string items = $"尺寸 {scene.Dimensions.Count}，填充 {scene.Hatches.Count}，详图 {scene.DetailViews.Count}，" +
             $"文字 {scene.Texts.Count}，引线 {scene.Leaders.Count}";
-        return MessageBox.Show(this, "轮廓已修改，以下内容不会自动跟随，请复核后再出图。\n" +
-            items + "\n确认继续？", "3AD", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-            MessageBoxResult.No) == MessageBoxResult.Yes;
+        var choice = MessageBox.Show(this,
+            "轮廓已更改或隐藏，请核对以下内容是否仍与图纸一致。\n" + items +
+            "\n\n是：已复核，记入工程并继续。\n否：仅本次继续，下次仍提醒。\n取消：返回图纸。",
+            "出图复核", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+        if (choice == MessageBoxResult.Yes) Canvas.AcceptGeometryReview();
+        return choice == MessageBoxResult.Yes || choice == MessageBoxResult.No;
     }
 
     private async void SendCorelButton_Click(object sender, RoutedEventArgs e)

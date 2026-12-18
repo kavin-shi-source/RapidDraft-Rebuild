@@ -30,12 +30,21 @@ public sealed class CanvasScene
     /// <summary>轮廓 objectId → 导出图层 Id。</summary>
     public Dictionary<string, string> LayerAssignments { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-    public bool NeedsGeometryReview { get; set; }
-
-    public void MarkGeometryChanged()
+    private bool _reviewPending;
+    public bool NeedsGeometryReview
     {
-        NeedsGeometryReview |= Dimensions.Count > 0 || Hatches.Count > 0 || DetailViews.Count > 0 ||
-            Texts.Count > 0 || Leaders.Count > 0;
+        get => _reviewPending && HasAnnotations();
+        set => _reviewPending = value;
+    }
+
+    private bool HasAnnotations() => Dimensions.Count > 0 || Hatches.Count > 0 || DetailViews.Count > 0 ||
+        Texts.Count > 0 || Leaders.Count > 0;
+
+    public void MarkGeometryChanged() => _reviewPending = HasAnnotations();
+
+    public void ClearReviewIfEmpty()
+    {
+        if (!HasAnnotations()) _reviewPending = false;
     }
 
     /// <summary>Approximate snapshot cost including editable geometry, excluding the immutable source model.</summary>

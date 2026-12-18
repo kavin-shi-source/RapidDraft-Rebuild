@@ -182,4 +182,23 @@ public class ProjectSerializerTests
         file.Scene.PathEdits["orphan"] = null;
         Assert.Throws<InvalidDataException>(() => PreparedProject.Prepare(file, new(), layers));
     }
+
+    [Fact]
+    public void ReviewClearsOnRemovalAndReturnsOnlyForNewChanges()
+    {
+        var file = new ProjectFile();
+        var scene = file.Scene;
+        scene.Texts.Add(new TextItem { Value = "check" });
+        scene.MarkGeometryChanged();
+        var before = scene.Clone();
+        scene.NeedsGeometryReview = false;
+        Assert.False(ProjectSerializer.Deserialize(ProjectSerializer.Serialize(file)).Scene.NeedsGeometryReview);
+        Assert.True(before.NeedsGeometryReview);
+        scene.MarkGeometryChanged();
+        Assert.True(scene.NeedsGeometryReview);
+        scene.Texts.Clear();
+        scene.ClearReviewIfEmpty();
+        scene.Texts.Add(new TextItem { Value = "new" });
+        Assert.False(scene.NeedsGeometryReview);
+    }
 }

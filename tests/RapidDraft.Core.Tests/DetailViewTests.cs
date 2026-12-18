@@ -41,4 +41,13 @@ public class DetailViewTests
         Assert.Equal(new PointF(600,500),detail.Points[^1]);
         Assert.False(detail.Closed);
     }
+
+    [Fact]
+    public void DetailCapturesEffectiveStrokeWithoutChangingSource()
+    {
+        var source = new RenderPolyline { Points = { new(-100,0), new(100,0) } };
+        var result = DetailView.Generate(new[] { source }, new(), 50, 2, new(500,500), _ => true);
+        Assert.True(Assert.Single(result).HiddenLine);
+        Assert.False(source.HiddenLine);
+    }
 }
