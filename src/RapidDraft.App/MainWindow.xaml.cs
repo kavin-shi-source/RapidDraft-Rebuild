@@ -44,6 +44,11 @@ public partial class MainWindow : Window
         RefreshLayerCombo();
         PopulateAlignCombo();
         PreviewKeyDown += Window_PreviewKeyDown;
+        Canvas.RevisionChanged += UpdateProjectTitle;
+        Closing += (_, args) =>
+        {
+            if (!args.Cancel && !ConfirmLeave(null, out _)) args.Cancel = true;
+        };
         Canvas.DimensionTextEditRequested += EditDimensionText;
         Canvas.DimensionLayoutStatus += message => StatusText.Text = message;
         Canvas.DrawingStatus += message => StatusText.Text = message;
@@ -83,6 +88,22 @@ public partial class MainWindow : Window
         if (Canvas.EffectiveModel.Polylines.Count != 1)
             throw new InvalidOperationException("Redo failed after rejected replacement.");
         SelectTool.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, SelectTool));
+        string directory = Directory.CreateTempSubdirectory("3AD-project-").FullName;
+        try
+        {
+            string path = Path.Combine(directory, "startup.rdproj");
+            if (!IsModified) throw new InvalidOperationException("Edits were not tracked.");
+            WriteProject(path);
+            Canvas.Undo();
+            if (!IsModified) throw new InvalidOperationException("Undo should leave save point.");
+            Canvas.Redo();
+            if (IsModified) throw new InvalidOperationException("Redo did not restore save point.");
+            CreateBlankDrawing();
+            LoadFile(path);
+            if (IsModified || Canvas.Scene.Texts.Count != 1 || Canvas.EffectiveModel.Polylines.Count != 1)
+                throw new InvalidOperationException("Startup project did not round-trip.");
+        }
+        finally { Directory.Delete(directory, true); }
     }
 
     private void PopulateAlignCombo()
@@ -118,7 +139,8 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (Keyboard.FocusedElement is TextBoxBase) return;
+        if (Keyboard.FocusedElement is TextBoxBase &&
+            !(e.Key == Key.S && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))) return;
         if (e.Key == Key.F8) { OrthoToggle.IsChecked = !Canvas.OrthoEnabled; Canvas.SetOrtho(OrthoToggle.IsChecked == true); e.Handled = true; return; }
         if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
         { StatusText.Text = Canvas.CopyGeometryToClipboard() ? "已复制选中轮廓到内部剪贴板。" : "请先选中轮廓。"; e.Handled = true; return; }
@@ -141,7 +163,7 @@ public partial class MainWindow : Window
         }
         if (e.Key == Key.S && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
-            SaveProject();
+            SaveProject(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
             e.Handled = true;
             return;
         }
@@ -171,7 +193,17 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (string.Equals(Path.GetExtension(path), ".rdproj", StringComparison.OrdinalIgnoreCase))
+            {
+                OpenProjectFile(path);
+                return;
+            }
             string json = File.ReadAllText(path);
+            using var root = JsonDocument.Parse(json);
+            if (!root.RootElement.TryGetProperty("polylines", out _) &&
+                !root.RootElement.TryGetProperty("colorPlanAssets", out _) &&
+                !root.RootElement.TryGetProperty("drawingObjects", out _))
+                throw new InvalidDataException("无法识别轮廓 JSON。工程文件请使用 .rdproj 扩展名。");
             var doc = JsonSerializer.Deserialize<ContourDocument>(json, Json)
                 ?? throw new InvalidDataException("文档内容为空。");
             LoadDocument(doc, Path.GetFileName(path));
@@ -201,15 +233,10 @@ public partial class MainWindow : Window
         ReplaceProject(file, $"已加载：{name}");
     }
 
-    private void ReplaceProject(ProjectFile file, string status)
+    private void ReplaceProject(ProjectFile file, string status, string? path = null, bool blank = false)
     {
         var next = PreparedProject.Prepare(file, _defaults, _layers);
-        if (_document != null)
-        {
-            var choice = MessageBox.Show(this, "替换当前图纸前是否保存工程？选择“否”将放弃当前更改。",
-                "3AD", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
-            if (choice != MessageBoxResult.No && (choice != MessageBoxResult.Yes || !SaveProject())) return;
-        }
+        if (!ConfirmLeave(path, out bool savedSameFile) || savedSameFile) return;
         _document = file.Source;
         _dimensionStyle = next.Style;
         Canvas.SetDimensionStyle(next.Style);
@@ -217,13 +244,20 @@ public partial class MainWindow : Window
         Canvas.SetScene(file.Scene);
         Canvas.SetModel(next.Model);
         Canvas.FitToView(next.Extent);
+        _projectPath = path;
+        if (path != null || blank) MarkSaved();
+        else
+        {
+            _savedRevision = -1;
+            UpdateProjectTitle();
+        }
         StatusText.Text = status;
     }
 
     private void EnsureDrawing()
     {
         if (_document == null)
-            LoadDocument(new ContourDocument { Unit = "mm", Source = "手工绘图" }, "空白图纸");
+            CreateBlankDrawing();
     }
 
     private void CommandInput_KeyDown(object sender, KeyEventArgs e)
@@ -247,7 +281,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void NewDrawing_Click(object sender, RoutedEventArgs e) => LoadDocument(new ContourDocument { Unit = "mm", Source = "手工绘图" }, "空白图纸");
+    private void CreateBlankDrawing() => ReplaceProject(new ProjectFile
+    {
+        Source = new ContourDocument { Unit = "mm", Source = "手工绘图" },
+        DimensionStyle = _dimensionStyle.Copy()
+    }, "空白图纸", blank: true);
+
+    private void NewDrawing_Click(object sender, RoutedEventArgs e) => CreateBlankDrawing();
 
     private void DrawingTool_Click(object sender, RoutedEventArgs e) => StartDrawingTool(Enum.Parse<CanvasTool>((string)((Button)sender).Tag));
 
@@ -388,36 +428,92 @@ public partial class MainWindow : Window
         }
     }
 
-    private bool SaveProject()
+    private string? _projectPath;
+    private long _savedRevision = -1;
+    private string? _savedStyle;
+
+    private bool IsModified => HasDocument && (_savedRevision != Canvas.Revision ||
+        _savedStyle != JsonSerializer.Serialize(_dimensionStyle));
+
+    private void UpdateProjectTitle()
+    {
+        Title = $"kavin_shi‘s 3AD — {_projectPath ?? "未命名图纸"}{(IsModified ? " *" : "")}";
+    }
+
+    private void MarkSaved()
+    {
+        _savedRevision = Canvas.Revision;
+        _savedStyle = JsonSerializer.Serialize(_dimensionStyle);
+        UpdateProjectTitle();
+    }
+
+    private bool ConfirmLeave(string? opening, out bool savedSameFile)
+    {
+        savedSameFile = false;
+        if (!IsModified) return true;
+        var choice = MessageBox.Show(this, "当前图纸有未保存的更改，是否先保存？选择“否”会放弃更改。",
+            "3AD", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+        if (choice == MessageBoxResult.No) return true;
+        if (choice != MessageBoxResult.Yes || !SaveProject(false, opening)) return false;
+        // The candidate was read before saving. Preserve the live drawing and its history.
+        savedSameFile = opening != null && ProjectSerializer.SamePath(_projectPath, opening);
+        return true;
+    }
+
+    private bool SaveProject(bool saveAs = false, string? opening = null)
     {
         if (_document == null)
         {
             StatusText.Text = "没有可保存的内容。";
             return false;
         }
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = "保存工程",
-            Filter = "RapidDraft 工程 (*.rdproj)|*.rdproj",
-            FileName = "drawing"
-        };
-        if (dialog.ShowDialog(this) != true)
-        {
-            return false;
-        }
-        var file = new ProjectFile { Source = _document, Scene = Canvas.Scene, DimensionStyle = _dimensionStyle };
         try
         {
-            ProjectSerializer.Save(dialog.FileName, file);
-            StatusText.Text = "已保存：" + dialog.FileName;
+            string? path = _projectPath;
+            if (saveAs || path == null)
+            {
+                var dialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "保存工程",
+                    Filter = "RapidDraft 工程 (*.rdproj)|*.rdproj",
+                    DefaultExt = ".rdproj",
+                    FileName = path == null ? "drawing" : Path.GetFileName(path),
+                    InitialDirectory = path == null ? "" : Path.GetDirectoryName(path) ?? ""
+                };
+                if (dialog.ShowDialog(this) != true) return false;
+                path = dialog.FileName;
+            }
+            if (ProjectSerializer.ConflictsWithOpen(_projectPath, opening, path))
+            {
+                MessageBox.Show(this, "不能覆盖即将打开的工程，请先另存为其他文件。", "3AD");
+                return false;
+            }
+            WriteProject(path);
             return true;
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "保存失败：" + ex.Message, "kavin_shi‘s 3AD", MessageBoxButton.OK, MessageBoxImage.Error);
-            StatusText.Text = "保存失败，原工程未被直接覆盖。";
+            MessageBox.Show(this, "保存失败：" + ex.Message, "3AD", MessageBoxButton.OK, MessageBoxImage.Error);
+            StatusText.Text = "保存失败，保留当前工程。";
             return false;
         }
+    }
+
+    private void WriteProject(string path)
+    {
+        string full = Path.GetFullPath(path);
+        var file = new ProjectFile { Source = _document!, Scene = Canvas.Scene, DimensionStyle = _dimensionStyle };
+        ProjectSerializer.Save(full, file);
+        _projectPath = full;
+        MarkSaved();
+        StatusText.Text = "已保存：" + full;
+    }
+
+    private void OpenProjectFile(string path)
+    {
+        string full = Path.GetFullPath(path);
+        var file = ProjectSerializer.Deserialize(File.ReadAllText(full));
+        ReplaceProject(file, "已打开：" + Path.GetFileName(full), full);
     }
 
     private void OpenProject()
@@ -433,8 +529,7 @@ public partial class MainWindow : Window
         }
         try
         {
-            var file = ProjectSerializer.Deserialize(File.ReadAllText(dialog.FileName));
-            ReplaceProject(file, "已打开：" + Path.GetFileName(dialog.FileName));
+            OpenProjectFile(dialog.FileName);
         }
         catch (Exception ex)
         {
@@ -498,6 +593,7 @@ public partial class MainWindow : Window
     private void AvoidOverlap_Click(object sender, RoutedEventArgs e)
     {
         _dimensionStyle.AvoidTextOverlap = AvoidOverlapToggle.IsChecked == true;
+        UpdateProjectTitle();
         _defaults.AvoidTextOverlap = _dimensionStyle.AvoidTextOverlap;
         try { AppConfiguration.WriteJson("dimension-style.json", _defaults); }
         catch (Exception ex) { MessageBox.Show("保存避让设置失败：" + ex.Message); }
@@ -546,6 +642,7 @@ public partial class MainWindow : Window
         var dialog = new DrawingStyleDialog(_dimensionStyle) { Owner=this };
         if(dialog.ShowDialog()!=true)return;
         _dimensionStyle=dialog.StyleValue;
+        UpdateProjectTitle();
         Canvas.SetDimensionStyle(_dimensionStyle);
         AvoidOverlapToggle.IsChecked=_dimensionStyle.AvoidTextOverlap;
         if(dialog.ApplyTextHeight)Canvas.ResizeDimensions(_dimensionStyle.DefaultTextSize,false);
@@ -562,6 +659,7 @@ public partial class MainWindow : Window
         if (dialog.Scope == 0)
         {
             _dimensionStyle.DefaultTextSize = dialog.TextSize;
+            UpdateProjectTitle();
             Canvas.SetDimensionStyle(_dimensionStyle);
             _defaults.DefaultTextSize = dialog.TextSize;
             try { AppConfiguration.WriteJson("dimension-style.json", _defaults); }

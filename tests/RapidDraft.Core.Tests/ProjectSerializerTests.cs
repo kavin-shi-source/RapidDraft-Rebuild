@@ -141,4 +141,14 @@ public class ProjectSerializerTests
         Assert.True(ProjectSerializer.Deserialize(ProjectSerializer.Serialize(file)).Scene.NeedsGeometryReview);
         Assert.True(file.Scene.Clone().NeedsGeometryReview);
     }
+
+    [Fact]
+    public void OpeningFileCannotBeUsedAsAnotherDrawingsSaveTarget()
+    {
+        Assert.True(ProjectSerializer.ConflictsWithOpen(null, "b.rdproj", "./B.rdproj"));
+        Assert.True(ProjectSerializer.ConflictsWithOpen("a.rdproj", "b.rdproj", "b.rdproj"));
+        Assert.False(ProjectSerializer.ConflictsWithOpen("a.rdproj", "A.rdproj", "a.rdproj"));
+        Assert.False(ProjectSerializer.ConflictsWithOpen("a.rdproj", "b.rdproj", "a.rdproj"));
+        Assert.True(ProjectSerializer.SamePath("a.rdproj", "./A.rdproj"));
+    }
 }

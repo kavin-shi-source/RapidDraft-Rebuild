@@ -74,7 +74,16 @@ public partial class ContourCanvas : Grid
     private DrawingRect _bounds = DrawingRect.Empty;
 
     private CanvasScene _scene = new();
-    private readonly LinkedList<(CanvasScene Scene, long Cost)> _undo = new();
+    private readonly LinkedList<(CanvasScene Scene, long Cost, long Revision)> _undo = new();
+    private long _nextRevision;
+    internal long Revision { get; private set; }
+    internal event Action? RevisionChanged;
+
+    private void SetRevision(long revision)
+    {
+        Revision = revision;
+        RevisionChanged?.Invoke();
+    }
     private long _historyBytes;
     private const long UndoBudget = 128L * 1024 * 1024;
 
@@ -91,7 +100,7 @@ public partial class ContourCanvas : Grid
     private void Remember(CanvasScene scene)
     {
         long cost = scene.EstimateHistoryBytes();
-        _undo.AddLast((scene, cost));
+        _undo.AddLast((scene, cost, Revision));
         _historyBytes += cost;
         // Always retain the newest undo, even for a single oversized scene.
         while (_undo.Count > 1 && (_historyBytes > UndoBudget || _undo.Count > 200))
@@ -100,7 +109,7 @@ public partial class ContourCanvas : Grid
             _undo.RemoveFirst();
         }
     }
-    private readonly Stack<CanvasScene> _redo = new();
+    private readonly Stack<(CanvasScene Scene, long Revision)> _redo = new();
     private DimensionStyle _dimensionStyle = new();
 
     private float _zoom = 1f;
@@ -168,6 +177,7 @@ public partial class ContourCanvas : Grid
     private void PushUndo()
     {
         Remember(_scene.Clone());
+        SetRevision(++_nextRevision);
         _redo.Clear();
     }
 
@@ -178,8 +188,9 @@ public partial class ContourCanvas : Grid
             return;
         }
         foreach (var hatch in _scene.Hatches) hatch.ReleaseRenderCache();
-        _redo.Push(_scene);
+        _redo.Push((_scene, Revision));
         _scene = _undo.Last!.Value.Scene;
+        SetRevision(_undo.Last.Value.Revision);
         _historyBytes -= _undo.Last.Value.Cost;
         _undo.RemoveLast();
         _selection.Clear(); _selectedItems.Clear();
@@ -196,7 +207,9 @@ public partial class ContourCanvas : Grid
         }
         foreach (var hatch in _scene.Hatches) hatch.ReleaseRenderCache();
         Remember(_scene);
-        _scene = _redo.Pop();
+        var restored = _redo.Pop();
+        _scene = restored.Scene;
+        SetRevision(restored.Revision);
         _selection.Clear(); _selectedItems.Clear();
         RefreshGeometry();
         SetTool(CanvasTool.Select);
@@ -463,6 +476,7 @@ public partial class ContourCanvas : Grid
     public void SetScene(CanvasScene scene)
     {
         _scene = scene;
+        SetRevision(++_nextRevision);
         RefreshLayerIndex();
         DrawingLayersChanged?.Invoke();
         _undo.Clear();
@@ -481,10 +495,8 @@ public partial class ContourCanvas : Grid
         {
             return;
         }
-        foreach (DimensionItem d in dims)
-        {
-            _scene.Dimensions.Add(d);
-        }
+        PushUndo();
+        _scene.Dimensions.AddRange(dims);
         _sk.InvalidateVisual();
     }
 

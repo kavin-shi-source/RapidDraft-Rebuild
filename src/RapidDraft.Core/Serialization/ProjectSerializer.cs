@@ -10,6 +10,12 @@ public static class ProjectSerializer
         Converters = { new PointFConverter(), new RectangleFConverter() }
     };
 
+    public static bool SamePath(string? a, string? b) => a != null && b != null &&
+        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    public static bool ConflictsWithOpen(string? current, string? opening, string target) =>
+        SamePath(target, opening) && !SamePath(current, opening);
+
     public static string Serialize(ProjectFile file) => JsonSerializer.Serialize(file, Options);
 
     /// <summary>Stream to a private staging file and publish atomically beside the destination.</summary>

@@ -45,7 +45,10 @@ public static class SnapEngine
                 }
                 for (int q=0;q<4;q++)
                 {
-                    double t=q*Math.PI/2;
+                    // Circular quadrants follow world axes even after rotation or reflection.
+                    // Ellipse quadrants retain their major/minor axis endpoints.
+                    double t = q * Math.PI / 2;
+                    if (curve.IsCircle) t -= curve.Rotation;
                     if (curve.Contains(t)) Consider(curve.At(t), SnapKind.Quadrant);
                 }
                 if (curve.IsCircle)

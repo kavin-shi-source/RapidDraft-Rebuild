@@ -44,4 +44,29 @@ public class DrawingCurveTests
         var reflected=DrawingPathEditor.Mirrored(moved,new(0,0),new(0,10))!;
         Assert.Equal(new PointF(-120,30),reflected.Curve!.Center);
     }
+
+    [Theory]
+    [InlineData(0.5f)]
+    [InlineData(1f)]
+    public void RotatedCircleWidthIsStableAcrossZoomAndMirror(float zoom)
+    {
+        const float r = 1000.3f;
+        var circle = DrawingPathEditor.Ellipse(new(), r, r)!;
+        var rotated = DrawingPathEditor.Rotated(circle, new(), Math.PI / 225)!;
+        var mirrored = DrawingPathEditor.Mirrored(rotated, new(), new(0, 10))!;
+        var file = new ProjectFile();
+        file.Scene.DrawnPaths.Add(mirrored);
+        var reopened = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(file));
+        foreach (var path in new[] { rotated, mirrored, reopened.Scene.DrawnPaths.Single() })
+        {
+            var left = SnapEngine.Find(new[] { path }, new(-r, 0), 8 / zoom)!.Value;
+            var right = SnapEngine.Find(new[] { path }, new(r, 0), 8 / zoom)!.Value;
+            Assert.Equal(SnapKind.Quadrant, right.Kind);
+            Assert.Equal(0f, right.Point.Y, 3);
+            var dimension = RapidDraft.Core.Dimension.DimensionGeometry.Compute(new RapidDraft.Core.Dimension.DimensionItem
+                { Kind = "Horizontal", First = left.Point, Second = right.Point }, new());
+            Assert.Equal(2*r, dimension.Value, 3);
+            Assert.Equal("2001 mm", dimension.Text);
+        }
+    }
 }
