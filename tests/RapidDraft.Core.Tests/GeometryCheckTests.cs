@@ -36,6 +36,20 @@ public class GeometryCheckTests
     }
 
     [Fact]
+    public void RepairRejectsCollinearAndCrossedRingsButAcceptsToleranceBoundary()
+    {
+        var line = Poly("line", false, new(0,0), new(100,0), new(200,0), new(0,0.5f));
+        var bow = Poly("cross", false, new(0,0), new(80,100), new(0,100), new(100,0), new(0,0.5f));
+        var triangle = Poly("valid", false, new(0,0), new(100,0), new(100,50), new(0,1));
+        Assert.False(GeometryChecker.CanClose(line, 1));
+        Assert.False(GeometryChecker.CanClose(bow, 1));
+        Assert.True(GeometryChecker.CanClose(triangle, 1));
+        line.Points.RemoveAt(3);
+        line.Closed = true;
+        Assert.False(Assert.Single(GeometryChecker.Inspect(new[] {line})).Repairable);
+    }
+
+    [Fact]
     public void Inspect_DetectsDegenerate()
     {
         var polys = new List<RenderPolyline> { Poly("a", false, new PointF(5, 5)) };

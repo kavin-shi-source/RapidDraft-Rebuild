@@ -63,4 +63,22 @@ public class DrawingPathEditorTests
         Assert.Null(DrawingPathEditor.Ellipse(new(0,0),0,100));
         Assert.Null(DrawingPathEditor.Create(new[] { new PointF(0,0),new PointF(float.NaN,0) },false));
     }
+
+    [Fact]
+    public void CopyBatchPreservesObjectWidthsWithoutReusingSourceIds()
+    {
+        var scene = new CanvasScene();
+        var a = DrawingPathEditor.Create(new PointF[] { new(0,0), new(100,0) }, false)!;
+        var b = DrawingPathEditor.Create(new PointF[] { new(150,0), new(250,0) }, false)!;
+        b.ObjectId = a.ObjectId;
+        var map = new Dictionary<string,string>();
+        var first = DrawingPathEditor.Copy(scene, a, "thin", map);
+        var second = DrawingPathEditor.Copy(scene, b, "thin", map);
+        Assert.NotEqual(first.PathId, second.PathId);
+        Assert.NotEqual(a.ObjectId, first.ObjectId);
+        Assert.Equal(first.ObjectId, second.ObjectId);
+        Assert.Equal(250f, new RenderModel().WithEdits(scene).Bounds.Width);
+        Assert.NotEqual(first.ObjectId, DrawingPathEditor.Copy(scene, a, null,
+            new Dictionary<string,string>()).ObjectId);
+    }
 }

@@ -151,4 +151,35 @@ public class ProjectSerializerTests
         Assert.False(ProjectSerializer.ConflictsWithOpen("a.rdproj", "b.rdproj", "a.rdproj"));
         Assert.True(ProjectSerializer.SamePath("a.rdproj", "./A.rdproj"));
     }
+
+    [Fact]
+    public void AnnotationIdsAreUniqueAcrossKindsAfterReopen()
+    {
+        var file = new ProjectFile();
+        file.Scene.Texts.Add(new TextItem { Id = "same", Value = "first" });
+        file.Scene.Texts.Add(new TextItem { Value = "second" });
+        file.Scene.Leaders.Add(new LeaderItem { Id = "same", Text = "third" });
+        var layers = RapidDraft.Core.Export.LayerLibrary.Defaults();
+        Assert.Equal(2, PreparedProject.Prepare(file, new(), layers).RepairedIds);
+        var reopened = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(file));
+        Assert.Equal(0, PreparedProject.Prepare(reopened, new(), layers).RepairedIds);
+        var selected = reopened.Scene.Texts[0].Id;
+        Assert.Equal(1, reopened.Scene.Texts.RemoveAll(t => t.Id == selected));
+        Assert.NotEqual(selected, reopened.Scene.Leaders[0].Id);
+        Assert.Equal("second", Assert.Single(reopened.Scene.Texts).Value);
+    }
+
+    [Fact]
+    public void AmbiguousPathReferencesStopReplacement()
+    {
+        var file = new ProjectFile();
+        var p = RapidDraft.Core.Geometry.DrawingPathEditor.Rectangle(new(0,0), new(2,2))!;
+        file.Scene.DrawnPaths.Add(p);
+        file.Scene.DrawnPaths.Add(p.Clone());
+        var layers = RapidDraft.Core.Export.LayerLibrary.Defaults();
+        Assert.Throws<InvalidDataException>(() => PreparedProject.Prepare(file, new(), layers));
+        file.Scene.DrawnPaths.Clear();
+        file.Scene.PathEdits["orphan"] = null;
+        Assert.Throws<InvalidDataException>(() => PreparedProject.Prepare(file, new(), layers));
+    }
 }

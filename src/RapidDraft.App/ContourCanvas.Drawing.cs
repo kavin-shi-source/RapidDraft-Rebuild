@@ -200,10 +200,11 @@ public partial class ContourCanvas
         if (candidates.Count == 0 || candidates.Any(p => p.Path == null)) return;
         PushUndo();
         var selection = new List<string>();
+        var objectIds = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var candidate in candidates)
         {
             var path = candidate.Path!;
-            if (copy) path = DrawingPathEditor.Copy(_scene, path, candidate.Layer);
+            if (copy) path = DrawingPathEditor.Copy(_scene, path, candidate.Layer, objectIds);
             else DrawingPathEditor.Replace(_scene, path);
             selection.Add(path.PathId);
         }

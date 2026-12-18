@@ -996,7 +996,7 @@ public partial class ContourCanvas : Grid
         PushUndo();
         _scene.Frames.Add(new FrameItem
         {
-            Id = "frame-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+            Id = "frame-" + Guid.NewGuid().ToString("N"),
             Bounds = DrawingRect.FromLTRB(b.Left - margin, b.Top - margin, b.Right + margin, b.Bottom + margin),
             Title = title
         });
@@ -1323,7 +1323,7 @@ public partial class ContourCanvas : Grid
             PushUndo();
             _scene.DetailViews.Add(new DetailViewItem
             {
-                Id = "detail-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                Id = "detail-" + Guid.NewGuid().ToString("N"),
                 Center = _detailCenter.Value,
                 Radius = _detailRadius,
                 Factor = _detailFactor,
@@ -1345,7 +1345,7 @@ public partial class ContourCanvas : Grid
             PushUndo();
             _scene.Texts.Add(new TextItem
             {
-                Id = "text-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                Id = "text-" + Guid.NewGuid().ToString("N"),
                 Position = model,
                 Value = dialog.Value,
                 Size = DefaultTextSize
@@ -1377,7 +1377,7 @@ public partial class ContourCanvas : Grid
             PushUndo();
             var leader = new LeaderItem
             {
-                Id = "leader-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                Id = "leader-" + Guid.NewGuid().ToString("N"),
                 Start = _leaderPoints[0],
                 End = _leaderPoints[^1],
                 Text = dialog.Value,

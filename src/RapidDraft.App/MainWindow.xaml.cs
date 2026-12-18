@@ -45,7 +45,7 @@ public partial class MainWindow : Window
         PopulateAlignCombo();
         PreviewKeyDown += Window_PreviewKeyDown;
         Canvas.RevisionChanged += UpdateProjectTitle;
-        Closing += (_, args) =>
+        Closing += (sender, args) =>
         {
             if (!args.Cancel && !ConfirmLeave(null, out _)) args.Cancel = true;
         };
@@ -245,13 +245,13 @@ public partial class MainWindow : Window
         Canvas.SetModel(next.Model);
         Canvas.FitToView(next.Extent);
         _projectPath = path;
-        if (path != null || blank) MarkSaved();
+        if ((path != null || blank) && next.RepairedIds == 0) MarkSaved();
         else
         {
             _savedRevision = -1;
             UpdateProjectTitle();
         }
-        StatusText.Text = status;
+        StatusText.Text = next.RepairedIds == 0 ? status : $"{status}。已修复 {next.RepairedIds} 个标注标识，请重新保存。";
     }
 
     private void EnsureDrawing()

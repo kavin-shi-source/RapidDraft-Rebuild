@@ -111,10 +111,20 @@ public static class DrawingPathEditor
         else scene.PathEdits[path.PathId] = path;
     }
 
-    public static RenderPolyline Copy(CanvasScene scene, RenderPolyline path, string? layer)
+    public static RenderPolyline Copy(CanvasScene scene, RenderPolyline path, string? layer) =>
+        Copy(scene, path, layer, null);
+
+    public static RenderPolyline Copy(CanvasScene scene, RenderPolyline path, string? layer,
+        IDictionary<string, string>? objectIds)
     {
         var copy = path.Clone();
         copy.PathId = copy.ObjectId = "draw-" + Guid.NewGuid().ToString("N");
+        if (objectIds != null && !string.IsNullOrWhiteSpace(path.ObjectId))
+        {
+            if (!objectIds.TryGetValue(path.ObjectId, out string? id))
+                objectIds[path.ObjectId] = id = "object-" + Guid.NewGuid().ToString("N");
+            copy.ObjectId = id;
+        }
         scene.DrawnPaths.Add(copy);
         if (layer != null) scene.LayerAssignments[copy.PathId] = layer;
         return copy;

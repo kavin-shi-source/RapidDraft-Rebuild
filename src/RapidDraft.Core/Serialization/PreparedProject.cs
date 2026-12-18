@@ -17,7 +17,7 @@ public sealed record PreparedProject(RenderModel Model, DimensionStyle Style, Re
             scene.Frames == null || scene.Hatches == null || scene.DetailViews == null)
             throw new InvalidDataException("工程缺少必要的图纸或场景数据。");
 
-        if (scene.Dimensions.Any(d => d == null || !DimensionStyle.IsValidTextSize(d.TextSize) || d.Id == null) ||
+        if (scene.Dimensions.Any(d => d == null || !DimensionStyle.IsValidTextSize(d.TextSize)) ||
             scene.Leaders.Any(l => l == null || l.Text == null || !float.IsFinite(l.TextSize) || l.TextSize <= 0) ||
             scene.Texts.Any(t => t == null || t.Value == null || !float.IsFinite(t.Size) || t.Size <= 0 || !float.IsFinite(t.Rotation)) ||
             scene.Frames.Any(f => f == null || f.Title == null || f.Bounds.Width <= 0 || f.Bounds.Height <= 0) ||
@@ -42,12 +42,53 @@ public sealed record PreparedProject(RenderModel Model, DimensionStyle Style, Re
                 throw new InvalidDataException("工程填充无效。");
 
         var model = RenderModel.From(file.Source);
+        ValidatePaths(model, scene);
+        int repaired = NormalizeAnnotationIds(scene);
         var dto = ExportSceneDto.From(model, scene, style, layers);
         var extent = dto.BoundsIncludingDimensions();
         if (!float.IsFinite(extent.Right) || !float.IsFinite(extent.Bottom) ||
             !float.IsFinite(extent.Width) || !float.IsFinite(extent.Height) ||
             dto.Dimensions.Any(d => !float.IsFinite(d.Value)))
             throw new InvalidDataException("工程范围或标注超出数值范围。");
-        return new PreparedProject(model, style, extent);
+        return new PreparedProject(model, style, extent) { RepairedIds = repaired };
+    }
+
+    public int RepairedIds { get; private init; }
+
+    private static void ValidatePaths(RenderModel source, Annotation.CanvasScene scene)
+    {
+        var original = source.Polylines.Select(p => p.PathId).ToHashSet(StringComparer.Ordinal);
+        var ids = original.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, edit) in scene.PathEdits)
+            if (!original.Contains(key) || (edit != null && edit.PathId != key))
+                throw new InvalidDataException("工程中的路径修改无法匹配原轮廓：" + key);
+        foreach (var path in scene.DrawnPaths)
+            if (string.IsNullOrWhiteSpace(path.PathId) || !ids.Add(path.PathId))
+                throw new InvalidDataException("手绘路径缺少唯一标识，无法安全区分图元。");
+        foreach (var (key, group) in scene.Groups)
+            if (!ids.Contains(key) || string.IsNullOrWhiteSpace(group))
+                throw new InvalidDataException("编组成员引用无效：" + key);
+    }
+
+    // Annotation IDs are selection keys only. No persistent geometry references depend on them.
+    private static int NormalizeAnnotationIds(Annotation.CanvasScene scene)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        int count = 0;
+        string Unique(string? id, string prefix)
+        {
+            if (!string.IsNullOrWhiteSpace(id) && ids.Add(id)) return id;
+            count++;
+            string fresh;
+            do { fresh = prefix + Guid.NewGuid().ToString("N"); } while (!ids.Add(fresh));
+            return fresh;
+        }
+        foreach (var d in scene.Dimensions) d.Id = Unique(d.Id, d.Id?.StartsWith("auto-", StringComparison.Ordinal) == true ? "auto-" : "dim-");
+        foreach (var t in scene.Texts) t.Id = Unique(t.Id, "text-");
+        foreach (var l in scene.Leaders) l.Id = Unique(l.Id, "leader-");
+        foreach (var f in scene.Frames) f.Id = Unique(f.Id, "frame-");
+        foreach (var h in scene.Hatches) h.Id = Unique(h.Id, "hatch-");
+        foreach (var d in scene.DetailViews) d.Id = Unique(d.Id, "detail-");
+        return count;
     }
 }
