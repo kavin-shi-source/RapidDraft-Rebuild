@@ -1,5 +1,7 @@
 name: Windows validation
 on:
+  push:
+    branches: [fix/3ad-review-hardening]
   pull_request:
     branches: [master]
   workflow_dispatch:
