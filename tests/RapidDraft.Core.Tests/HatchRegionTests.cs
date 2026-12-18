@@ -47,4 +47,18 @@ public class HatchRegionTests
         family.Dashes = new() { 5, 0, -5 };
         Assert.Equal(6, HatchFill.Generate(pattern, outer, 1).Count);
     }
+
+    [Fact]
+    public void HatchCacheTracksNestedChanges()
+    {
+        var hatch = new HatchItem { Pattern = PatHatchPatterns.Horizontal(10),
+            Region = { new(0,0), new(20,0), new(20,20), new(0,20) } };
+        var initial = hatch.RenderSegments();
+        Assert.Same(initial, hatch.RenderSegments());
+        hatch.Pattern.Lines[0].Dashes.AddRange(new float[] { 2, -2 });
+        var dashed = hatch.RenderSegments();
+        Assert.NotSame(initial, dashed);
+        hatch.Translate(5, 5);
+        Assert.NotSame(dashed, hatch.RenderSegments());
+    }
 }

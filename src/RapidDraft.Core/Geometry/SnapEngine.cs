@@ -79,7 +79,17 @@ public static class SnapEngine
         }
         // Only segments already within the pointer aperture are paired. Bound the
         // quadratic work in very dense drawings; existing snap modes still work.
-        if (localSegments.Count <= 256)
+        if (localSegments.Count > 256)
+        {
+            // Keep a bounded nearest subset instead of disabling intersections entirely.
+            localSegments = localSegments.OrderBy(segment =>
+            {
+                double x = segment.B.X - segment.A.X, y = segment.B.Y - segment.A.Y;
+                double px = pointer.X - segment.A.X, py = pointer.Y - segment.A.Y;
+                double t = Math.Clamp((px*x + py*y) / (x*x + y*y), 0, 1);
+                return Math.Pow(px - t*x, 2) + Math.Pow(py - t*y, 2);
+            }).Take(256).ToList();
+        }
         {
             for (int i = 0; i < localSegments.Count; i++)
             for (int j = i + 1; j < localSegments.Count; j++)

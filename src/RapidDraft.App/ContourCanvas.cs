@@ -74,7 +74,32 @@ public partial class ContourCanvas : Grid
     private DrawingRect _bounds = DrawingRect.Empty;
 
     private CanvasScene _scene = new();
-    private readonly Stack<CanvasScene> _undo = new();
+    private readonly LinkedList<(CanvasScene Scene, long Cost)> _undo = new();
+    private long _historyBytes;
+    private const long UndoBudget = 128L * 1024 * 1024;
+
+    // The source model is replaced wholesale. Only scene edits are mutable.
+    internal Task<ExportSceneDto> CaptureExportAsync()
+    {
+        var source = _sourceModel ?? new RenderModel();
+        var scene = _scene.Clone();
+        var style = _dimensionStyle.Copy();
+        var defaults = _defaultLayers.Select(layer => layer.Clone()).ToList();
+        return Task.Run(() => ExportSceneDto.From(source, scene, style, defaults));
+    }
+
+    private void Remember(CanvasScene scene)
+    {
+        long cost = scene.EstimateHistoryBytes();
+        _undo.AddLast((scene, cost));
+        _historyBytes += cost;
+        // Always retain the newest undo, even for a single oversized scene.
+        while (_undo.Count > 1 && (_historyBytes > UndoBudget || _undo.Count > 200))
+        {
+            _historyBytes -= _undo.First!.Value.Cost;
+            _undo.RemoveFirst();
+        }
+    }
     private readonly Stack<CanvasScene> _redo = new();
     private DimensionStyle _dimensionStyle = new();
 
@@ -142,7 +167,7 @@ public partial class ContourCanvas : Grid
 
     private void PushUndo()
     {
-        _undo.Push(_scene.Clone());
+        Remember(_scene.Clone());
         _redo.Clear();
     }
 
@@ -152,8 +177,11 @@ public partial class ContourCanvas : Grid
         {
             return;
         }
+        foreach (var hatch in _scene.Hatches) hatch.ReleaseRenderCache();
         _redo.Push(_scene);
-        _scene = _undo.Pop();
+        _scene = _undo.Last!.Value.Scene;
+        _historyBytes -= _undo.Last.Value.Cost;
+        _undo.RemoveLast();
         _selection.Clear(); _selectedItems.Clear();
         RefreshGeometry();
         SetTool(CanvasTool.Select);
@@ -166,7 +194,8 @@ public partial class ContourCanvas : Grid
         {
             return;
         }
-        _undo.Push(_scene);
+        foreach (var hatch in _scene.Hatches) hatch.ReleaseRenderCache();
+        Remember(_scene);
         _scene = _redo.Pop();
         _selection.Clear(); _selectedItems.Clear();
         RefreshGeometry();
@@ -434,8 +463,10 @@ public partial class ContourCanvas : Grid
     public void SetScene(CanvasScene scene)
     {
         _scene = scene;
+        RefreshLayerIndex();
         DrawingLayersChanged?.Invoke();
         _undo.Clear();
+        _historyBytes = 0;
         _redo.Clear();
         _selection.Clear();
         _selectedItems.Clear();
@@ -678,7 +709,7 @@ public partial class ContourCanvas : Grid
         for (int i = 0; i < _paths.Count; i++)
         {
             bool selected = _selection.Contains(_ids[i]);
-            var layer=LayerLibrary.Resolve(_model.Polylines[i],_scene,ActiveLayers);
+            var layer=ResolveLayer(_model.Polylines[i]);
             SKPaint stroke = _hidden[i] ? hidden : solid;
             var color=_hidden[i]?ParseColor(_appearance.HiddenLine,new SKColor(138,138,138)):ParseColor(_appearance.Outline,SKColors.White);
             if(layer!=null&&ExportLayerInfo.TryRgb(layer.ColorHex,out byte r,out byte g,out byte b))color=new SKColor(r,g,b);
@@ -860,7 +891,7 @@ public partial class ContourCanvas : Grid
             if(region==null){DrawingStatus?.Invoke("未找到闭合区域，请检查或修复边界。");return;}
             var hatch=new HatchItem{Id="hatch-"+Guid.NewGuid().ToString("N"),Region=region.Outer,Holes=region.Holes,
                 Pattern=_hatchPattern.Clone(),Scale=_hatchScale,Rotation=_hatchRotation,Origin=model};
-            if(!hatch.IsSolid&&hatch.Segments(1).Count==0){DrawingStatus?.Invoke("没有生成填充线，请调整间距。");return;}
+            if(!hatch.IsSolid&&hatch.RenderSegments().Count==0){DrawingStatus?.Invoke("没有生成填充线，请调整间距。");return;}
             PushUndo();_scene.Hatches.Add(hatch);_sk.InvalidateVisual();
         }
         catch(Exception ex){DrawingStatus?.Invoke("填充失败："+ex.Message);}
@@ -884,7 +915,7 @@ public partial class ContourCanvas : Grid
             }
             else
             {
-                try{foreach(var seg in h.Segments(1))canvas.DrawLine(seg.A.X,seg.A.Y,seg.B.X,seg.B.Y,paint);}
+                try{foreach(var seg in h.RenderSegments())canvas.DrawLine(seg.A.X,seg.A.Y,seg.B.X,seg.B.Y,paint);}
                 catch(InvalidDataException){/* Invalid legacy hatch: export will report it; do not crash rendering. */}
             }
         }
@@ -1414,7 +1445,7 @@ public partial class ContourCanvas : Grid
         // The third aligned-dimension point places the dimension line, not a measurement anchor.
         bool placement = IsPlacementStage();
         _snap = _snapEnabled && !placement && _model != null
-            ? SnapEngine.Find(_model.Polylines, raw, 8f / _zoom, CommandOrigin) : null;
+            ? SnapEngine.Find(_snapIndex.Query(raw, 8f / _zoom), raw, 8f / _zoom, CommandOrigin) : null;
         if (_snap.HasValue) return _snap.Value.Point;
         if (IsDrawingTool() && CommandOrigin is DrawingPoint origin && (_orthoEnabled || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)))
             return Orthogonal(origin, raw);
@@ -1644,6 +1675,7 @@ public partial class ContourCanvas : Grid
             _selection.Clear();
             _selectedItems.Clear();
         }
+        var expanded = new HashSet<string>();
         bool crossing = b.X < a.X;
         if (_model != null)
         {
@@ -1655,7 +1687,8 @@ public partial class ContourCanvas : Grid
                 if(IsLocked(path))continue;
                 if (crossing ? PathIntersects(path, window) :
                     bbox.Left >= minX && bbox.Right <= maxX && bbox.Top >= minY && bbox.Bottom <= maxY)
-                    AddGroupSelection(path.PathId);
+                    if (!_scene.Groups.TryGetValue(path.PathId, out var group) || expanded.Add(group))
+                        AddGroupSelection(path.PathId);
             }
         }
     }

@@ -30,9 +30,36 @@ public sealed class CanvasScene
     /// <summary>轮廓 objectId → 导出图层 Id。</summary>
     public Dictionary<string, string> LayerAssignments { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    public bool NeedsGeometryReview { get; set; }
+
+    public void MarkGeometryChanged()
+    {
+        NeedsGeometryReview |= Dimensions.Count > 0 || Hatches.Count > 0 || DetailViews.Count > 0 ||
+            Texts.Count > 0 || Leaders.Count > 0;
+    }
+
+    /// <summary>Approximate snapshot cost including editable geometry, excluding the immutable source model.</summary>
+    public long EstimateHistoryBytes()
+    {
+        long bytes = 1024L + 192L * (LayerAssignments.Count + Groups.Count + LayerDefinitions.Count +
+            Dimensions.Count + Texts.Count + Frames.Count + PathEdits.Count + DrawnPaths.Count);
+        foreach (var path in DrawnPaths) bytes += 8L * path.Points.Count;
+        foreach (var path in PathEdits.Values) bytes += 8L * (path?.Points.Count ?? 0);
+        foreach (var leader in Leaders) bytes += 192L + 8L * (leader.Points?.Count ?? 0);
+        foreach (var detail in DetailViews)
+            foreach (var path in detail.Content) bytes += 192L + 8L * path.Points.Count;
+        foreach (var hatch in Hatches)
+        {
+            bytes += 256L + 8L * hatch.Region.Count;
+            foreach (var hole in hatch.Holes) bytes += 48L + 8L * hole.Count;
+            foreach (var line in hatch.Pattern.Lines) bytes += 128L + 4L * line.Dashes.Count;
+        }
+        return bytes;
+    }
+
     public CanvasScene Clone()
     {
-        var c = new CanvasScene();
+        var c = new CanvasScene { NeedsGeometryReview = NeedsGeometryReview };
         foreach (var edit in PathEdits) c.PathEdits[edit.Key] = edit.Value?.Clone();
         foreach (var path in DrawnPaths) c.DrawnPaths.Add(path.Clone());
         foreach (var layer in LayerDefinitions)c.LayerDefinitions.Add(layer.Clone());

@@ -6,11 +6,31 @@ namespace RapidDraft.App;
 public partial class ContourCanvas
 {
     private IReadOnlyList<ExportLayerInfo> _defaultLayers=LayerLibrary.Defaults();
-    public IReadOnlyList<ExportLayerInfo> ActiveLayers=>LayerLibrary.Effective(_scene,_defaultLayers);
+    private readonly Dictionary<string, ExportLayerInfo> _layersById = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyList<ExportLayerInfo> ActiveLayers { get; private set; } = LayerLibrary.Defaults();
     public event Action? DrawingLayersChanged;
+
+    private void RefreshLayerIndex()
+    {
+        ActiveLayers = LayerLibrary.Effective(_scene, _defaultLayers);
+        _layersById.Clear();
+        foreach (var layer in ActiveLayers) _layersById[layer.Id] = layer;
+    }
+
     public void SetLayerDefaults(IReadOnlyList<ExportLayerInfo> layers)
-    { _defaultLayers=layers;DrawingLayersChanged?.Invoke(); }
-    public bool IsLocked(RenderPolyline path)=>LayerLibrary.Resolve(path,_scene,ActiveLayers)?.Locked==true;
+    {
+        _defaultLayers = layers;
+        RefreshLayerIndex();
+        DrawingLayersChanged?.Invoke();
+    }
+
+    private ExportLayerInfo? ResolveLayer(RenderPolyline path)
+    {
+        string? id = RapidDraft.Core.Geometry.DrawingPathEditor.LayerOf(_scene, path);
+        return id != null && _layersById.TryGetValue(id, out var layer) ? layer : null;
+    }
+
+    public bool IsLocked(RenderPolyline path) => ResolveLayer(path)?.Locked == true;
     public bool UpdateLayerDefinitions(IReadOnlyList<ExportLayerInfo> layers)
     {
         if(!LayerLibrary.Valid(layers))return false;

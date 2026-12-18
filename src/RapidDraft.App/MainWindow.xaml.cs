@@ -55,6 +55,9 @@ public partial class MainWindow : Window
         RapidDraft.Branding.WindowBranding.VerifyAssets(this);
         if (!IsLoaded || !IsEnabled || !DrawLineButton.IsEnabled)
             throw new InvalidOperationException("Main window or drawing command is not enabled.");
+        SetTool(CanvasTool.Text);
+        if (!HasDocument) throw new InvalidOperationException("Text tool did not establish a project.");
+        Canvas.Scene.Texts.Add(new RapidDraft.Core.Annotation.TextItem { Id = "smoke", Value = "3AD" });
         DrawLineButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, DrawLineButton));
         if (!StatusText.Text.StartsWith("直线：", StringComparison.Ordinal))
             throw new InvalidOperationException("Drawing button did not enter line command: " + StatusText.Text);
@@ -62,6 +65,23 @@ public partial class MainWindow : Window
         Canvas.SubmitModelPoint(new PointF(1010, 20));
         if (Canvas.EffectiveModel.Polylines.Count != 1)
             throw new InvalidOperationException("Drawing command failed to create a line.");
+        var original = Canvas.Scene;
+        var broken = new ProjectFile();
+        broken.Scene.Dimensions.Add(new DimensionItem { Kind = "unsupported" });
+        try
+        {
+            ReplaceProject(broken, "invalid");
+            throw new InvalidOperationException("Invalid project was accepted.");
+        }
+        catch (InvalidDataException) { }
+        if (!ReferenceEquals(original, Canvas.Scene) || Canvas.Scene.Texts.Count != 1)
+            throw new InvalidOperationException("Replacement lost the active drawing.");
+        Canvas.Undo();
+        if (Canvas.EffectiveModel.Polylines.Count != 0 || Canvas.Scene.Texts.Count != 1)
+            throw new InvalidOperationException("Undo did not preserve the original annotations.");
+        Canvas.Redo();
+        if (Canvas.EffectiveModel.Polylines.Count != 1)
+            throw new InvalidOperationException("Redo failed after rejected replacement.");
         SelectTool.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, SelectTool));
     }
 
@@ -597,6 +617,17 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool ConfirmGeometryReview()
+    {
+        var scene = Canvas.Scene;
+        if (!scene.NeedsGeometryReview) return true;
+        string items = $"尺寸 {scene.Dimensions.Count}，填充 {scene.Hatches.Count}，详图 {scene.DetailViews.Count}，" +
+            $"文字 {scene.Texts.Count}，引线 {scene.Leaders.Count}";
+        return MessageBox.Show(this, "轮廓已修改，以下内容不会自动跟随，请复核后再出图。\n" +
+            items + "\n确认继续？", "3AD", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+            MessageBoxResult.No) == MessageBoxResult.Yes;
+    }
+
     private async void SendCorelButton_Click(object sender, RoutedEventArgs e)
     {
         if (_document == null)
@@ -604,6 +635,7 @@ public partial class MainWindow : Window
             StatusText.Text = "没有内容，无法发送。";
             return;
         }
+        if (!ConfirmGeometryReview()) return;
         var installations = CorelDrawDiscovery.FindInstalled();
         if (installations.Count == 0)
         {
@@ -624,8 +656,8 @@ public partial class MainWindow : Window
         string svg = Path.Combine(Path.GetTempPath(), "RapidDraft_" + Guid.NewGuid().ToString("N") + ".svg");
         try
         {
-            var dto = ExportSceneDto.From(RenderModel.From(_document), Canvas.Scene, _dimensionStyle, _layers);
-            File.WriteAllText(svg, SvgRenderer.Render(dto));
+            var dto = await Canvas.CaptureExportAsync();
+            await Task.Run(() => File.WriteAllText(svg, SvgRenderer.Render(dto)));
             await CorelDrawAutomation.SendAsync(svg, dialog.FileName, installations[0], closeAfterSend: true);
             StatusText.Text = $"已发送到 {installations[0].DisplayName}：{dialog.FileName}";
         }
@@ -681,11 +713,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!ConfirmGeometryReview()) return;
         ExportButton.IsEnabled = false;
         try
         {
-            var model = RenderModel.From(_document);
-            var dto = ExportSceneDto.From(model, Canvas.Scene.Clone(), _dimensionStyle, _layers);
+            var dto = await Canvas.CaptureExportAsync();
             string format = Path.GetExtension(dialog.FileName).TrimStart('.').ToLowerInvariant();
             string path = dialog.FileName;
             PdfExportOptions? options=null;

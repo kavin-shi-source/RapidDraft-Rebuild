@@ -49,6 +49,7 @@ public static class DrawingPathEditor
 
     public static void Delete(CanvasScene scene, RenderPolyline path)
     {
+        scene.MarkGeometryChanged();
         int index = scene.DrawnPaths.FindIndex(p => p.PathId == path.PathId);
         if (index >= 0) scene.DrawnPaths.RemoveAt(index);
         else scene.PathEdits[path.PathId] = null;
@@ -104,6 +105,7 @@ public static class DrawingPathEditor
 
     public static void Replace(CanvasScene scene, RenderPolyline path)
     {
+        scene.MarkGeometryChanged();
         int index = scene.DrawnPaths.FindIndex(p => p.PathId == path.PathId);
         if (index >= 0) scene.DrawnPaths[index] = path;
         else scene.PathEdits[path.PathId] = path;

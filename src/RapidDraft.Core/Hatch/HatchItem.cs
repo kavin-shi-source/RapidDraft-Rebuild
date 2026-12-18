@@ -26,6 +26,42 @@ public sealed class HatchItem
         return HatchFill.Generate(Pattern, Region, s, Rotation, Origin,Holes);
     }
 
+    private HatchItem? _snapshot;
+    private IReadOnlyList<HatchSegment>? _cached;
+
+    /// <summary>Validate mutable project data by value before reusing model-space segments.</summary>
+    public IReadOnlyList<HatchSegment> RenderSegments()
+    {
+        if (_snapshot != null && _cached != null && Matches(_snapshot)) return _cached;
+        var segments = Segments(1f).AsReadOnly();
+        _snapshot = Clone();
+        _cached = segments;
+        return segments;
+    }
+
+    private bool Matches(HatchItem old)
+    {
+        if (Scale != old.Scale || Rotation != old.Rotation || Origin != old.Origin ||
+            Pattern.Name != old.Pattern.Name || Pattern.Lines.Count != old.Pattern.Lines.Count ||
+            Holes.Count != old.Holes.Count || !Region.SequenceEqual(old.Region)) return false;
+        for (int i = 0; i < Holes.Count; i++)
+            if (!Holes[i].SequenceEqual(old.Holes[i])) return false;
+        for (int i = 0; i < Pattern.Lines.Count; i++)
+        {
+            var a = Pattern.Lines[i];
+            var b = old.Pattern.Lines[i];
+            if (a.Angle != b.Angle || a.X != b.X || a.Y != b.Y || a.DeltaX != b.DeltaX ||
+                a.DeltaY != b.DeltaY || !a.Dashes.SequenceEqual(b.Dashes)) return false;
+        }
+        return true;
+    }
+
+    public void ReleaseRenderCache()
+    {
+        _snapshot = null;
+        _cached = null;
+    }
+
     public HatchItem Clone() => new HatchItem
     {
         Id = Id,

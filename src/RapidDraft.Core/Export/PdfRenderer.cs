@@ -67,7 +67,7 @@ public static class PdfRenderer
                     foreach(var triangle in HatchRegionFinder.Triangles(h)){using var path=PolyPath(triangle);canvas.DrawPath(path,solid);}
                     continue;
                 }
-                foreach (HatchSegment s in h.Segments(1f))
+                foreach (HatchSegment s in h.RenderSegments())
                 {
                     canvas.DrawLine(s.A.X, s.A.Y, s.B.X, s.B.Y, hatchLine);
                 }

@@ -29,9 +29,13 @@ public partial class ContourCanvas
 
     public RenderModel EffectiveModel => _model ?? new RenderModel();
 
+    private SnapIndex _snapIndex = new(Array.Empty<RenderPolyline>());
+
     private void RefreshGeometry()
     {
+        RefreshLayerIndex();
         _model = (_sourceModel ?? new RenderModel()).WithEdits(_scene).VisibleLayers(_scene,ActiveLayers);
+        _snapIndex = new SnapIndex(_model.Polylines);
         var allowed=_model.Polylines.Where(p=>!IsLocked(p)).Select(p=>p.PathId).ToHashSet();
         _selection.RemoveWhere(id=>!allowed.Contains(id));
         DrawingLayersChanged?.Invoke();
@@ -59,9 +63,18 @@ public partial class ContourCanvas
     public int AppendProjection(RenderModel model)
     {
         if(model.Polylines.Count==0)return 0;
-        float gap=Math.Max(500f,Math.Max(_bounds.Width,model.Bounds.Width)*0.05f);
-        float dx=(_model?.Polylines.Count??0)>0?_bounds.Right+gap-model.Bounds.Left:0;
-        float dy=(_model?.Polylines.Count??0)>0?_bounds.Top-model.Bounds.Top:0;
+        var allLayers = ActiveLayers.Select(layer => layer.Clone()).ToList();
+        foreach (var layer in allLayers) layer.Visible = true;
+        var snapshot = _scene.Clone();
+        snapshot.LayerDefinitions = allLayers;
+        var occupied = RapidDraft.Core.Export.ExportSceneDto.From(_sourceModel ?? new RenderModel(), snapshot, _dimensionStyle, allLayers);
+        var full = occupied.BoundsIncludingDimensions();
+        bool hasContent = occupied.Polylines.Count + occupied.ColorPlans.Count + occupied.Frames.Count +
+            occupied.DetailViews.Count + occupied.Dimensions.Count + occupied.Texts.Count +
+            occupied.Hatches.Count + occupied.Leaders.Count > 0;
+        float gap = Math.Max(500f, Math.Max(full.Width, model.Bounds.Width) * 0.05f);
+        float dx = hasContent ? full.Right + gap - model.Bounds.Left : 0;
+        float dy = hasContent ? full.Top - model.Bounds.Top : 0;
         string batch="追加-"+Guid.NewGuid().ToString("N")[..8];
         var paths=model.Polylines.Select(p=>DrawingPathEditor.Translated(p,dx,dy)).ToList();
         if(paths.Any(p=>p==null))return 0;

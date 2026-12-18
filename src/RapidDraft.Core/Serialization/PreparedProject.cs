@@ -29,6 +29,8 @@ public sealed record PreparedProject(RenderModel Model, DimensionStyle Style, Re
         foreach (var hatch in scene.Hatches)
             if (hatch?.Region == null || hatch.Region.Count < 3 || hatch.Holes == null ||
                 hatch.Holes.Any(h => h == null || h.Count < 3) || hatch.Pattern?.Lines == null ||
+                hatch.Pattern.Lines.Any(line => line?.Dashes == null || !float.IsFinite(line.DeltaY) ||
+                    !float.IsFinite(line.Angle) || line.Dashes.Any(d => !float.IsFinite(d))) ||
                 !float.IsFinite(hatch.Scale) || !float.IsFinite(hatch.Rotation))
                 throw new InvalidDataException("工程填充无效。");
 
