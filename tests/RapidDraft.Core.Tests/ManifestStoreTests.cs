@@ -116,7 +116,7 @@ public class ManifestStoreTests : IDisposable
         string oldManifest = File.ReadAllText(ManifestStore.ManifestPath);
         File.WriteAllText(secondFile, "custom");
         var conflict = Assert.ThrowsAny<IOException>(() => InstallerCore.InstallSelected(both, local, payload, out _));
-        Assert.Contains(secondFile, conflict.Message);
+        Assert.Contains(Path.GetFullPath(secondFile), conflict.Message);
         Assert.Equal("custom", File.ReadAllText(secondFile));
         Assert.Equal("initial", File.ReadAllText(firstFile));
         Assert.Equal(oldManifest, File.ReadAllText(ManifestStore.ManifestPath));
