@@ -18,20 +18,45 @@ public static class ProjectSerializer
 
     public static string Serialize(ProjectFile file) => JsonSerializer.Serialize(file, Options);
 
-    /// <summary>Stream to a private staging file and publish atomically beside the destination.</summary>
-    public static void Save(string path, ProjectFile file)
+    public static (ProjectFile File, string Version) ReadVersion(string path)
+    {
+        using var stream = File.OpenRead(path);
+        string version = Fingerprint(stream);
+        stream.Position = 0;
+        using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
+        return (Deserialize(reader.ReadToEnd()), version);
+    }
+
+    private static string Fingerprint(Stream stream) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
+
+    public static void Save(string path, ProjectFile file) => SaveVersion(path, file, null);
+
+    /// <summary>Check the saved version immediately before publishing the staged drawing.</summary>
+    public static string SaveVersion(string path, ProjectFile file, string? expectedVersion)
     {
         string target = Path.GetFullPath(path);
         string stage = Path.Combine(Path.GetDirectoryName(target)!, ".3AD-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            using (var stream = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            string version;
+            using (var stream = new FileStream(stage, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
             {
                 JsonSerializer.Serialize(stream, file, Options);
                 stream.Flush(flushToDisk: true);
+                stream.Position = 0;
+                version = Fingerprint(stream);
             }
-            if (File.Exists(target)) File.Replace(stage, target, null);
+            if (expectedVersion != null)
+            {
+                if (!File.Exists(target)) throw new IOException("原文件已移动或删除，请用 Ctrl+Shift+S 另存为。");
+                using var current = File.OpenRead(target);
+                if (Fingerprint(current) != expectedVersion)
+                    throw new IOException("磁盘上的工程已被其他窗口或程序更改。请用 Ctrl+Shift+S 另存为其他文件。");
+            }
+            if (expectedVersion != null || File.Exists(target)) File.Replace(stage, target, null);
             else File.Move(stage, target);
+            return version;
         }
         finally
         {

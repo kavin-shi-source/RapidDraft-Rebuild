@@ -201,4 +201,30 @@ public class ProjectSerializerTests
         scene.Texts.Add(new TextItem { Value = "new" });
         Assert.False(scene.NeedsGeometryReview);
     }
+
+    [Fact]
+    public void StaleEditorCannotOverwriteAChangedOrDeletedDrawing()
+    {
+        var directory = Directory.CreateTempSubdirectory("3ad-versions-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "a.rdproj");
+            var file = new ProjectFile();
+            string first = ProjectSerializer.SaveVersion(path, file, null);
+            var other = ProjectSerializer.ReadVersion(path);
+            Assert.Equal(first, other.Version);
+            file.Scene.Texts.Add(new TextItem { Value = "newer" });
+            string next = ProjectSerializer.SaveVersion(path, file, first);
+            Assert.NotEqual(first, next);
+            Assert.Throws<IOException>(() => ProjectSerializer.SaveVersion(path, other.File, other.Version));
+            var current = ProjectSerializer.ReadVersion(path);
+            Assert.Equal(next, current.Version);
+            Assert.Equal("newer", Assert.Single(current.File.Scene.Texts).Value);
+            Assert.Single(directory.GetFiles());
+            File.Delete(path);
+            Assert.Throws<IOException>(() => ProjectSerializer.SaveVersion(path, file, next));
+            Assert.Empty(directory.GetFiles());
+        }
+        finally { directory.Delete(true); }
+    }
 }

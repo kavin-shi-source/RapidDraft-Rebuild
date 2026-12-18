@@ -28,8 +28,15 @@ public partial class MainWindow : Window
     private IReadOnlyList<ExportLayerInfo> _layers = LayerLibrary.Defaults();
     private BridgeClient? _bridge;
 
-    public MainWindow()
+    private readonly Func<MessageBoxResult> _askBeforeLeaving;
+
+    public MainWindow() : this(null) { }
+
+    internal MainWindow(Func<MessageBoxResult>? askBeforeLeaving)
     {
+        _askBeforeLeaving = askBeforeLeaving ?? (() => MessageBox.Show(this,
+            "当前图纸有未保存的更改，是否先保存？选择“否”会放弃更改。",
+            "3AD", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel));
         InitializeComponent();
         RapidDraft.Branding.WindowBranding.TryApply(this);
         Canvas.SetAppearance(AppConfiguration.ReadJson<AppearanceSettings>("appearance.json"));
@@ -102,6 +109,16 @@ public partial class MainWindow : Window
             LoadFile(path);
             if (IsModified || Canvas.Scene.Texts.Count != 1 || Canvas.EffectiveModel.Polylines.Count != 1)
                 throw new InvalidOperationException("Startup project did not round-trip.");
+            var before = Canvas.Scene;
+            Canvas.SetTool(CanvasTool.DrawLine);
+            Canvas.SubmitModelPoint(new PointF(0, 500));
+            Canvas.SubmitModelPoint(new PointF(1000, 500));
+            if (ConfirmLeave(null, out _) || !IsModified)
+                throw new InvalidOperationException("Cancelled close lost the current drawing.");
+            OpenProjectFile(path);
+            if (!ReferenceEquals(before, Canvas.Scene) || IsModified || Canvas.EffectiveModel.Polylines.Count != 2 ||
+                ProjectSerializer.ReadVersion(path).File.Scene.DrawnPaths.Count != 2)
+                throw new InvalidOperationException("Saved drawing was replaced with a stale candidate.");
             VerifySelectionAndReview();
         }
         finally { Directory.Delete(directory, true); }
@@ -270,7 +287,7 @@ public partial class MainWindow : Window
         ReplaceProject(file, $"已加载：{name}");
     }
 
-    private void ReplaceProject(ProjectFile file, string status, string? path = null, bool blank = false)
+    private void ReplaceProject(ProjectFile file, string status, string? path = null, bool blank = false, string? diskVersion = null)
     {
         var next = PreparedProject.Prepare(file, _defaults, _layers);
         if (!ConfirmLeave(path, out bool savedSameFile) || savedSameFile) return;
@@ -282,6 +299,7 @@ public partial class MainWindow : Window
         Canvas.SetModel(next.Model);
         Canvas.FitToView(next.Extent);
         _projectPath = path;
+        _diskVersion = diskVersion;
         if ((path != null || blank) && next.RepairedIds == 0) MarkSaved();
         else
         {
@@ -466,6 +484,7 @@ public partial class MainWindow : Window
     }
 
     private string? _projectPath;
+    private string? _diskVersion;
     private long _savedRevision = -1;
     private string? _savedStyle;
 
@@ -488,8 +507,7 @@ public partial class MainWindow : Window
     {
         savedSameFile = false;
         if (!IsModified) return true;
-        var choice = MessageBox.Show(this, "当前图纸有未保存的更改，是否先保存？选择“否”会放弃更改。",
-            "3AD", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+        var choice = _askBeforeLeaving();
         if (choice == MessageBoxResult.No) return true;
         if (choice != MessageBoxResult.Yes || !SaveProject(false, opening)) return false;
         // The candidate was read before saving. Preserve the live drawing and its history.
@@ -540,7 +558,8 @@ public partial class MainWindow : Window
     {
         string full = Path.GetFullPath(path);
         var file = new ProjectFile { Source = _document!, Scene = Canvas.Scene, DimensionStyle = _dimensionStyle };
-        ProjectSerializer.Save(full, file);
+        string? expected = ProjectSerializer.SamePath(full, _projectPath) ? _diskVersion : null;
+        _diskVersion = ProjectSerializer.SaveVersion(full, file, expected);
         _projectPath = full;
         MarkSaved();
         StatusText.Text = "已保存：" + full;
@@ -549,8 +568,8 @@ public partial class MainWindow : Window
     private void OpenProjectFile(string path)
     {
         string full = Path.GetFullPath(path);
-        var file = ProjectSerializer.Deserialize(File.ReadAllText(full));
-        ReplaceProject(file, "已打开：" + Path.GetFileName(full), full);
+        var (file, version) = ProjectSerializer.ReadVersion(full);
+        ReplaceProject(file, "已打开：" + Path.GetFileName(full), full, diskVersion: version);
     }
 
     private void OpenProject()

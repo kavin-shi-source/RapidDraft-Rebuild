@@ -49,12 +49,14 @@ public partial class App : Application
     {
         if (e.Args.Length == 2 && e.Args[0] == "--startup-smoke")
         {
-            var smokeWindow = new MainWindow();
+            var choices = new Queue<MessageBoxResult>(new[] { MessageBoxResult.Cancel, MessageBoxResult.Yes });
+            var smokeWindow = new MainWindow(() => choices.Dequeue());
             MainWindow = smokeWindow;
             smokeWindow.Show();
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             smokeWindow.VerifyStartupCommands();
-            File.WriteAllText(e.Args[1], "OK: WPF window loaded and drawing button executed.");
+            if (choices.Count != 0) throw new InvalidOperationException("Missing save confirmations.");
+            File.WriteAllText(e.Args[1], "OK: WPF drawing, saved revisions, cancelled close, same-file reopen, fill selection and review verified.");
             Shutdown(0);
             return;
         }
