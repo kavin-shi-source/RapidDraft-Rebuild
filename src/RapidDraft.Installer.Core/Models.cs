@@ -37,6 +37,7 @@ public sealed class InstalledVersionRecord
     public string MaxRoot { get; set; } = "";
     public List<string> Files { get; set; } = new List<string>();
     public string ScriptFolderName { get; set; } = "RapidDraft";
+    public Dictionary<string, string> Sha256 { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string>? AssetFiles { get; set; }
 }
 

@@ -71,32 +71,18 @@ public partial class MainWindow : Window
 
         try
         {
-            int total = 0;
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var manifest = new InstallManifest { Product = "RapidDraft", Version = "3.3.7", InstalledAt = DateTimeOffset.Now };
-            foreach (DetectedMaxInstallation inst in selected)
+            var manifest = InstallerCore.InstallSelected(selected, localAppData, payloadDir, out int total);
+            string result = $"已安装 {selected.Count} 个版本，共 {total} 个文件。";
+            try
             {
-                var files = InstallerCore.Install(inst.InstallDirectory, localAppData, inst.Year, payloadDir);
-                total += files.Count;
-                manifest.Installations.Add(new InstalledVersionRecord
-                {
-                    Year = inst.Year,
-                    MaxRoot = inst.InstallDirectory,
-                    ScriptFolderName = "RapidDraft",
-                    Files = files.ToList()
-                });
+                InstallerUninstaller.Register(manifest);
+                StatusText.Text = result + "已注册卸载。";
             }
-
-            ManifestStore.Save(manifest);
-            string uninstallPs1 = Path.Combine(payloadDir, "Scripts", "RapidDraft", "Uninstall.ps1");
-            if (File.Exists(uninstallPs1))
+            catch (Exception error)
             {
-                Directory.CreateDirectory(ManifestStore.ProductDataDirectory);
-                File.Copy(uninstallPs1, Path.Combine(ManifestStore.ProductDataDirectory, "RapidDraft.Uninstall.ps1"), overwrite: true);
+                StatusText.Text = result + "卸载注册失败：" + error.Message;
             }
-            try { InstallerUninstaller.Register(manifest); } catch { }
-
-            StatusText.Text = $"安装完成：已安装 {selected.Count} 个版本，共 {total} 个文件，并已注册卸载。";
         }
         catch (Exception ex)
         {

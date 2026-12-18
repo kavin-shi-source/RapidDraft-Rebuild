@@ -34,27 +34,41 @@ public static class InstallerUninstaller
         }
     }
 
-    /// <summary>按清单删除已安装文件与 scripts\RapidDraft 目录，并删除清单。</summary>
+    /// <summary>Only remove unchanged files owned by a hashed installation record.</summary>
     public static void Uninstall(InstallManifest manifest)
     {
-        foreach (InstalledVersionRecord record in manifest.Installations)
+        foreach (var record in manifest.Installations)
+            RemoveOwnedFiles(record, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        File.Delete(ManifestStore.ManifestPath);
+    }
+
+    public static void RemoveOwnedFiles(InstalledVersionRecord record, string localAppData)
+    {
+        if (!Path.IsPathFullyQualified(record.MaxRoot) || record.ScriptFolderName != "RapidDraft")
+            throw new InvalidDataException("无效的安装根目录。");
+        var roots = InstallationPaths.CreateRoots(record.MaxRoot, localAppData, record.Year);
+        string scripts = Path.GetFullPath(Path.Combine(record.MaxRoot, "scripts", "RapidDraft"));
+        var allowed = roots["UserMacros"].Concat(roots["UserIcons"]).Append(scripts).Select(Path.GetFullPath).ToArray();
+        var pending = new List<string>();
+        foreach (string path in record.Files.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            foreach (string file in record.Files.Distinct(StringComparer.OrdinalIgnoreCase))
+            if (!record.Sha256.TryGetValue(path, out string? expected)) continue;
+            string file = Path.GetFullPath(path);
+            if (!Path.IsPathFullyQualified(path) || !allowed.Any(root =>
+                file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("文件不属于安装目录：" + path);
+            try
             {
-                if (File.Exists(file))
-                {
-                    try { File.Delete(file); } catch { }
-                }
+                for (string? part = file; part != null; part = Path.GetDirectoryName(part))
+                    if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0)
+                        throw new InvalidDataException("安装路径包含链接：" + part);
+                if (InstallerCore.Hash(file).Equals(expected, StringComparison.OrdinalIgnoreCase)) pending.Add(file);
             }
-            string dir = Path.Combine(record.MaxRoot, "scripts", record.ScriptFolderName);
-            if (Directory.Exists(dir))
-            {
-                try { Directory.Delete(dir, recursive: true); } catch { }
-            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
         }
-        if (File.Exists(ManifestStore.ManifestPath))
-        {
-            try { File.Delete(ManifestStore.ManifestPath); } catch { }
-        }
+        foreach (string file in pending) File.Delete(file);
+        if (Directory.Exists(scripts) && (File.GetAttributes(scripts) & FileAttributes.ReparsePoint) == 0 &&
+            !Directory.EnumerateFileSystemEntries(scripts).Any()) Directory.Delete(scripts);
     }
 }

@@ -14,21 +14,20 @@ public static class ManifestStore
 
     public static InstallManifest? Load()
     {
-        try
-        {
-            return File.Exists(ManifestPath)
-                ? JsonSerializer.Deserialize<InstallManifest>(File.ReadAllText(ManifestPath), Json)
-                : null;
-        }
-        catch
-        {
-            return null;
-        }
+        if (!File.Exists(ManifestPath)) return null;
+        return JsonSerializer.Deserialize<InstallManifest>(File.ReadAllText(ManifestPath), Json)
+            ?? throw new InvalidDataException("原安装清单无效，已停止更新。");
     }
 
     public static void Save(InstallManifest manifest)
     {
         Directory.CreateDirectory(ProductDataDirectory);
-        File.WriteAllText(ManifestPath, JsonSerializer.Serialize(manifest, Json));
+        string temp = ManifestPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(manifest, Json));
+            File.Move(temp, ManifestPath, overwrite: true);
+        }
+        finally { File.Delete(temp); }
     }
 }

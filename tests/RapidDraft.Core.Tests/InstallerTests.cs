@@ -97,4 +97,32 @@ public class InstallerTests
             if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true);
         }
     }
+
+    [Fact]
+    public void UninstallPreservesUnknownModifiedAndLegacyFiles()
+    {
+        string tmp = Directory.CreateTempSubdirectory("3ad-owned-").FullName;
+        try
+        {
+            Assert.Throws<InvalidDataException>(() => InstallerCore.ValidatePayload(tmp));
+            string dir = Directory.CreateDirectory(Path.Combine(tmp, "scripts", "RapidDraft")).FullName;
+            var record = new InstalledVersionRecord { Year = "2026", MaxRoot = tmp };
+            string managed = Path.Combine(dir, "managed.ms"), custom = Path.Combine(dir, "custom.ms");
+            string user = Path.Combine(dir, "user.rdproj"), legacy = Path.Combine(dir, "old.pat");
+            foreach (var file in new[] { managed, custom, user, legacy }) File.WriteAllText(file, "original");
+            record.Files.AddRange(new[] { managed, custom, legacy });
+            record.Sha256[managed] = record.Sha256[custom] = InstallerCore.Hash(managed);
+            File.WriteAllText(custom, "changed");
+            using (File.Open(managed, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                Assert.ThrowsAny<IOException>(() => InstallerUninstaller.RemoveOwnedFiles(record, tmp));
+            InstallerUninstaller.RemoveOwnedFiles(record, tmp);
+            Assert.False(File.Exists(managed));
+            Assert.Equal("changed", File.ReadAllText(custom));
+            Assert.True(File.Exists(user) && File.Exists(legacy));
+            record.Files.Add(user = Path.Combine(tmp, "outside"));
+            record.Sha256[user] = "invalid";
+            Assert.Throws<InvalidDataException>(() => InstallerUninstaller.RemoveOwnedFiles(record, tmp));
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
 }
