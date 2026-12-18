@@ -18,6 +18,7 @@ public sealed class PointFConverter : JsonConverter<PointF>
         reader.Read();
         float y = reader.GetSingle();
         reader.Read();
+        if (!float.IsFinite(x) || !float.IsFinite(y)) throw new JsonException("点坐标超出范围。");
         return new PointF(x, y);
     }
 

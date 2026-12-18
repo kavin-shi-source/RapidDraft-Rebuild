@@ -463,7 +463,9 @@ public partial class ContourCanvas : Grid
         _sk.InvalidateVisual();
     }
 
-    public void FitToView()
+    public void FitToView() => FitToView(null);
+
+    internal void FitToView(DrawingRect? preparedExtent)
     {
         if ((_model == null || (_model.Polylines.Count == 0 && _model.ColorPlans.Count == 0)) &&
             _scene.Frames.Count == 0 && _scene.Dimensions.Count == 0 && _scene.Texts.Count == 0 && _scene.Leaders.Count == 0 && _scene.Hatches.Count == 0 && _scene.DetailViews.Count == 0)
@@ -480,7 +482,7 @@ public partial class ContourCanvas : Grid
         {
             return;
         }
-        var extent = ExportSceneDto.From(_sourceModel ?? new RenderModel(),_scene,_dimensionStyle,ActiveLayers).BoundsIncludingDimensions();
+        var extent = preparedExtent ?? ExportSceneDto.From(_sourceModel ?? new RenderModel(),_scene,_dimensionStyle,ActiveLayers).BoundsIncludingDimensions();
         float zx = viewW / Math.Max(1f, extent.Width);
         float zy = viewH / Math.Max(1f, extent.Height);
         _zoom = Math.Min(zx, zy) * 0.9f;

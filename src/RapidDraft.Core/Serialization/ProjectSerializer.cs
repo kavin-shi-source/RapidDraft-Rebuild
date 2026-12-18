@@ -12,18 +12,16 @@ public static class ProjectSerializer
 
     public static string Serialize(ProjectFile file) => JsonSerializer.Serialize(file, Options);
 
-    /// <summary>Serialize before writing and publish atomically beside the destination.</summary>
+    /// <summary>Stream to a private staging file and publish atomically beside the destination.</summary>
     public static void Save(string path, ProjectFile file)
     {
-        string json = Serialize(file);
         string target = Path.GetFullPath(path);
         string stage = Path.Combine(Path.GetDirectoryName(target)!, ".3AD-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
             using (var stream = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), 4096, leaveOpen: true))
-                    writer.Write(json);
+                JsonSerializer.Serialize(stream, file, Options);
                 stream.Flush(flushToDisk: true);
             }
             if (File.Exists(target)) File.Replace(stage, target, null);

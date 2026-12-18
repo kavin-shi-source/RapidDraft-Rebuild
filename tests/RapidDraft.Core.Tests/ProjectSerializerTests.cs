@@ -89,4 +89,35 @@ public class ProjectSerializerTests
         }
         finally { Directory.Delete(directory, true); }
     }
+
+    [Fact]
+    public void PrepareRejectsBrokenProjectsBeforeReplacement()
+    {
+        var file = new ProjectFile();
+        PreparedProject Prepare() => PreparedProject.Prepare(file, new(), RapidDraft.Core.Export.LayerLibrary.Defaults());
+        file.Scene.Dimensions.Add(new DimensionItem { Kind = "unknown" });
+        Assert.Throws<InvalidDataException>(() => Prepare());
+        file.Scene.Dimensions.Clear();
+        file.Source.Unit = "inch";
+        Assert.Throws<InvalidDataException>(() => Prepare());
+        file.Source.Unit = "mm";
+        file.Source.Polylines.Add(new ContourPolyline { Points = { new float[] { float.NaN, 1 } } });
+        Assert.Throws<InvalidDataException>(() => Prepare());
+        file.Scene = null!;
+        Assert.Throws<InvalidDataException>(() => Prepare());
+    }
+
+    [Fact]
+    public void LegacyProjectUsesIndependentStyleDefaults()
+    {
+        var defaults = new DimensionStyle { Precision = 2 };
+        var file = new ProjectFile { DimensionStyle = new DimensionStyle { DisplayUnit = "m" } };
+        var layers = RapidDraft.Core.Export.LayerLibrary.Defaults();
+        Assert.Equal("m", PreparedProject.Prepare(file, defaults, layers).Style.DisplayUnit);
+        file.DimensionStyle = null;
+        var next = PreparedProject.Prepare(file, defaults, layers);
+        Assert.Equal("mm", next.Style.DisplayUnit);
+        next.Style.Precision = 0;
+        Assert.Equal(2, defaults.Precision);
+    }
 }

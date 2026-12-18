@@ -19,6 +19,8 @@ public sealed class RenderModel
 
     public static RenderModel From(ContourDocument document)
     {
+        if (!string.Equals(document.Unit, "mm", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("仅支持毫米模型，请先将源数据转换为 mm。");
         var model = new RenderModel();
 
         // 1) 按视图分组
@@ -26,6 +28,9 @@ public sealed class RenderModel
         int sourceIndex = 0;
         foreach (ContourPolyline poly in document.Polylines)
         {
+            if (poly?.ObjectId == null || poly.Points == null ||
+                poly.Points.Any(p => p == null || p.Length < 2 || !float.IsFinite(p[0]) || !float.IsFinite(p[1])))
+                throw new InvalidDataException($"轮廓 {sourceIndex + 1} 含无效坐标。");
             string pathId = "source-path-" + sourceIndex++;
             List<PointF> pts = Polyline.Normalize(poly.Points, poly.Closed);
             if (pts.Count < 2)

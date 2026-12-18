@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions();
 
     private ContourDocument? _document;
+    private DimensionStyle _defaults = new();
     private DimensionStyle _dimensionStyle = new();
     private IReadOnlyList<ExportLayerInfo> _layers = LayerLibrary.Defaults();
     private BridgeClient? _bridge;
@@ -34,6 +35,7 @@ public partial class MainWindow : Window
         Canvas.SetAppearance(AppConfiguration.ReadJson<AppearanceSettings>("appearance.json"));
         _dimensionStyle = AppConfiguration.ReadJson<DimensionStyle>("dimension-style.json");
         if (!_dimensionStyle.IsValid()) _dimensionStyle = new DimensionStyle();
+        _defaults = _dimensionStyle.Copy();
         Canvas.SetDimensionStyle(_dimensionStyle);
         _layers = LayerLibrary.Load();
         Canvas.DrawingLayersChanged += RefreshLayerCombo;
@@ -174,14 +176,34 @@ public partial class MainWindow : Window
     /// <summary>直接载入文档对象（供 --mesh 等非 JSON 入口使用）。</summary>
     public void LoadDocument(ContourDocument doc, string name)
     {
-        var model = RenderModel.From(doc);
-        if (_document != null && MessageBox.Show("重新导入会替换当前图纸及标注。请先保存需要保留的工程。是否继续？", "RapidDraft", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-        _document = doc;
-        Canvas.SetScene(new RapidDraft.Core.Annotation.CanvasScene());
-        Canvas.SetModel(model);
-        Canvas.AddProjectionDimensions(doc);
-        Canvas.FitToView();
-        StatusText.Text = $"已加载：{name}（{model.Polylines.Count} 条轮廓）";
+        var file = new ProjectFile { Source = doc };
+        file.Scene.Dimensions.AddRange(ProjectionDimensions.ToDimensions(doc, _defaults.DefaultTextSize));
+        ReplaceProject(file, $"已加载：{name}");
+    }
+
+    private void ReplaceProject(ProjectFile file, string status)
+    {
+        var next = PreparedProject.Prepare(file, _defaults, _layers);
+        if (_document != null)
+        {
+            var choice = MessageBox.Show(this, "替换当前图纸前是否保存工程？选择“否”将放弃当前更改。",
+                "3AD", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+            if (choice != MessageBoxResult.No && (choice != MessageBoxResult.Yes || !SaveProject())) return;
+        }
+        _document = file.Source;
+        _dimensionStyle = next.Style;
+        Canvas.SetDimensionStyle(next.Style);
+        AvoidOverlapToggle.IsChecked = next.Style.AvoidTextOverlap;
+        Canvas.SetScene(file.Scene);
+        Canvas.SetModel(next.Model);
+        Canvas.FitToView(next.Extent);
+        StatusText.Text = status;
+    }
+
+    private void EnsureDrawing()
+    {
+        if (_document == null)
+            LoadDocument(new ContourDocument { Unit = "mm", Source = "手工绘图" }, "空白图纸");
     }
 
     private void CommandInput_KeyDown(object sender, KeyEventArgs e)
@@ -195,6 +217,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(text) && Canvas.FinishDrawingPolyline(false)) { e.Handled = true; return; }
         if (NumericInput.TryParsePoint(text, Canvas.CommandOrigin, out PointF point) || Canvas.TryDirectionalInput(text, out point))
         {
+            EnsureDrawing();
             Canvas.SubmitModelPoint(point);
             StatusText.Text = $"已输入点：({point.X:0.##}, {point.Y:0.##})";
         }
@@ -217,7 +240,6 @@ public partial class MainWindow : Window
             MessageBox.Show(this, message, "3AD", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (_document == null) LoadDocument(new ContourDocument { Unit = "mm", Source = "手工绘图" }, "空白图纸");
         SetTool(tool);
         Canvas.Focus();
     }
@@ -283,6 +305,7 @@ public partial class MainWindow : Window
 
     private void SetTool(CanvasTool tool)
     {
+        if (tool != CanvasTool.Select) EnsureDrawing();
         SelectTool.IsChecked = tool == CanvasTool.Select;
         DimensionTool.IsChecked = tool == CanvasTool.Dimension;
         HorizontalTool.IsChecked = tool == CanvasTool.HorizontalDimension;
@@ -345,12 +368,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SaveProject()
+    private bool SaveProject()
     {
         if (_document == null)
         {
             StatusText.Text = "没有可保存的内容。";
-            return;
+            return false;
         }
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
@@ -360,18 +383,20 @@ public partial class MainWindow : Window
         };
         if (dialog.ShowDialog(this) != true)
         {
-            return;
+            return false;
         }
         var file = new ProjectFile { Source = _document, Scene = Canvas.Scene, DimensionStyle = _dimensionStyle };
         try
         {
             ProjectSerializer.Save(dialog.FileName, file);
             StatusText.Text = "已保存：" + dialog.FileName;
+            return true;
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, "保存失败：" + ex.Message, "kavin_shi‘s 3AD", MessageBoxButton.OK, MessageBoxImage.Error);
             StatusText.Text = "保存失败，原工程未被直接覆盖。";
+            return false;
         }
     }
 
@@ -389,12 +414,7 @@ public partial class MainWindow : Window
         try
         {
             var file = ProjectSerializer.Deserialize(File.ReadAllText(dialog.FileName));
-            _document = file.Source;
-            if (file.DimensionStyle?.IsValid() == true) { _dimensionStyle = file.DimensionStyle; Canvas.SetDimensionStyle(_dimensionStyle); AvoidOverlapToggle.IsChecked = _dimensionStyle.AvoidTextOverlap; }
-            Canvas.SetScene(file.Scene);
-            Canvas.SetModel(RenderModel.From(file.Source));
-            Canvas.FitToView();
-            StatusText.Text = "已打开：" + Path.GetFileName(dialog.FileName);
+            ReplaceProject(file, "已打开：" + Path.GetFileName(dialog.FileName));
         }
         catch (Exception ex)
         {
@@ -415,7 +435,7 @@ public partial class MainWindow : Window
 
     private void LayerManager_Click(object sender,RoutedEventArgs e)
     {
-        if(_document==null)LoadDocument(new ContourDocument{Unit="mm",Source="手工绘图"},"空白图纸");
+        EnsureDrawing();
         var dialog=new LayerManagerDialog(Canvas.ActiveLayers,Canvas.Scene.LayerAssignments.Values){Owner=this};
         if(dialog.ShowDialog()==true&&Canvas.UpdateLayerDefinitions(dialog.Layers))StatusText.Text="已更新图层，随工程保存。";
     }
@@ -458,7 +478,7 @@ public partial class MainWindow : Window
     private void AvoidOverlap_Click(object sender, RoutedEventArgs e)
     {
         _dimensionStyle.AvoidTextOverlap = AvoidOverlapToggle.IsChecked == true;
-        try { AppConfiguration.WriteJson("dimension-style.json", _dimensionStyle); }
+        try { AppConfiguration.WriteJson("dimension-style.json", _dimensionStyle); _defaults = _dimensionStyle.Copy(); }
         catch (Exception ex) { MessageBox.Show("保存避让设置失败：" + ex.Message); }
         StatusText.Text = _dimensionStyle.AvoidTextOverlap ? "已开启新建/编辑标注自动避让。" : "已关闭自动避让。";
     }
@@ -509,7 +529,7 @@ public partial class MainWindow : Window
         AvoidOverlapToggle.IsChecked=_dimensionStyle.AvoidTextOverlap;
         if(dialog.ApplyTextHeight)Canvas.ResizeDimensions(_dimensionStyle.DefaultTextSize,false);
         if(_dimensionStyle.AvoidTextOverlap)Canvas.ArrangeDimensionText();
-        try {AppConfiguration.WriteJson("dimension-style.json",_dimensionStyle);}
+        try {AppConfiguration.WriteJson("dimension-style.json",_dimensionStyle); _defaults = _dimensionStyle.Copy();}
         catch(Exception ex){MessageBox.Show("保存默认样式失败："+ex.Message);}
         StatusText.Text="已更新当前图纸标注样式；保存工程可保留设置。";
     }
@@ -522,7 +542,7 @@ public partial class MainWindow : Window
         {
             _dimensionStyle.DefaultTextSize = dialog.TextSize;
             Canvas.SetDimensionStyle(_dimensionStyle);
-            try { AppConfiguration.WriteJson("dimension-style.json", _dimensionStyle); }
+            try { AppConfiguration.WriteJson("dimension-style.json", _dimensionStyle); _defaults = _dimensionStyle.Copy(); }
             catch (Exception ex) { MessageBox.Show("字号已应用到本次运行，但保存设置失败：" + ex.Message); }
             StatusText.Text = $"新建标注默认字高：{dialog.TextSize:g} mm";
         }
@@ -615,7 +635,8 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (File.Exists(svg)) File.Delete(svg);
+            try { File.Delete(svg); }
+            catch (Exception error) { System.Diagnostics.Trace.TraceWarning("清理临时 SVG 失败：" + error.Message); }
         }
     }
 
@@ -623,7 +644,7 @@ public partial class MainWindow : Window
     {
         if (_bridge == null)
         {
-            StatusText.Text = "未连接到 3ds Max（需从 3ds Max 启动）。";
+            StatusText.Text = "请在 Max 中重新选择对象，再点 3AD 宏，勾选“追加为独立视图”。";
             return;
         }
         try

@@ -45,7 +45,7 @@
                 <Button x:Name="GeometryCheckButton" Content="几何检查" Padding="8,2" Click="GeometryCheckButton_Click"/>
                 <Button x:Name="AlignFeetButton" Content="排齐脚点" Padding="8,2" Click="AlignFeetButton_Click"/>
                 <Button x:Name="SendCorelButton" Content="发 CorelDRAW" Padding="8,2" Click="SendCorelButton_Click"/>
-                <Button x:Name="AppendButton" Content="追加选择" Padding="8,2" Click="AppendButton_Click"/>
+                <Button x:Name="AppendButton" Content="重新获取并替换" ToolTip="独立追加请在 Max 中重新运行宏并勾选追加为独立视图" Padding="8,2" Click="AppendButton_Click"/>
                 <Separator/>
                 <TextBlock Text="图层" VerticalAlignment="Center" Margin="4,0"/>
                 <ComboBox x:Name="LayerCombo" Width="80" VerticalAlignment="Center"/>
@@ -97,7 +97,7 @@
             </StatusBarItem>
             <StatusBarItem HorizontalAlignment="Right">
                 <TextBox x:Name="CommandInput" Width="220" VerticalContentAlignment="Center"
-                         ToolTip="数值输入：x,y / @dx,dy / len&lt;角度" KeyDown="CommandInput_KeyDown"/>
+                         ToolTip="已有基点时 x,y 也是相对偏移。数值输入：x,y / @dx,dy / len&lt;角度" KeyDown="CommandInput_KeyDown"/>
             </StatusBarItem>
         </StatusBar>
     </Grid>

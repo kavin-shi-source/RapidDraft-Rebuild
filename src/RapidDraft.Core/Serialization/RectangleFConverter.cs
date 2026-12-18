@@ -22,6 +22,7 @@ public sealed class RectangleFConverter : JsonConverter<RectangleF>
         reader.Read();
         float h = reader.GetSingle();
         reader.Read();
+        if (!float.IsFinite(l + w) || !float.IsFinite(t + h)) throw new JsonException("矩形坐标超出范围。");
         return new RectangleF(l, t, w, h);
     }
 

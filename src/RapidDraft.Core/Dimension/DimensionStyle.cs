@@ -16,6 +16,8 @@ public sealed class DimensionStyle
     public float ArrowSize { get; set; } // zero uses automatic size
     public float TextGapFactor { get; set; } = 0.8f;
 
+    public DimensionStyle Copy() => (DimensionStyle)MemberwiseClone();
+
     public bool IsValid() => ArrowType is >=0 and <=2 && Precision is >=0 and <=6 && DisplayUnit is "mm" or "cm" or "m" &&
         IsValidTextSize(DefaultTextSize) && float.IsFinite(ExtensionBeyond) && ExtensionBeyond>=0 &&
         float.IsFinite(OriginOffset) && OriginOffset>=0 && float.IsFinite(ArrowSize) && ArrowSize>=0 &&

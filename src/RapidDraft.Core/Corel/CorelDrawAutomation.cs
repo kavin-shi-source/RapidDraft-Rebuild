@@ -41,7 +41,6 @@ public static class CorelDrawAutomation
         }
 
         object? appObject = null;
-        bool started = false;
         try
         {
             try
@@ -52,32 +51,39 @@ public static class CorelDrawAutomation
             catch
             {
                 appObject = Activator.CreateInstance(type);
-                started = true;
             }
 
             dynamic app = appObject!;
             app.Visible = true;
             dynamic doc = app.CreateDocument();
-            doc.Unit = 3; // 毫米
-            doc.ActiveLayer.Import(svgPath);
-
-            dynamic saveOptions = app.CreateStructSaveAsOptions();
-            saveOptions.Version = CorelFileFormat.ForInstallation(installation).Version;
-            saveOptions.Overwrite = true;
-            doc.SaveAs(outputPath, saveOptions);
-
-            if (closeAfterSend)
+            // COM activation can return a shared application, even after GetActiveObject failed.
+            // The only object whose lifetime belongs to this export is the new document.
+            try
             {
-                doc.Close();
-                app.Quit();
+                doc.Unit = 3;
+                doc.ActiveLayer.Import(svgPath);
+                dynamic saveOptions = app.CreateStructSaveAsOptions();
+                saveOptions.Version = CorelFileFormat.ForInstallation(installation).Version;
+                saveOptions.Overwrite = true;
+                doc.SaveAs(outputPath, saveOptions);
             }
-            return new CorelDrawResult(outputPath, started && closeAfterSend);
+            catch
+            {
+                if (closeAfterSend)
+                {
+                    try { doc.Close(); }
+                    catch (Exception error) { System.Diagnostics.Trace.TraceWarning(error.Message); }
+                }
+                throw;
+            }
+            if (closeAfterSend) doc.Close();
+            return new CorelDrawResult(outputPath, false);
         }
         finally
         {
             if (appObject != null)
             {
-                Marshal.FinalReleaseComObject(appObject);
+                Marshal.ReleaseComObject(appObject);
             }
         }
     }
