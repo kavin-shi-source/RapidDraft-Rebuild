@@ -125,4 +125,36 @@ public class InstallerTests
         }
         finally { Directory.Delete(tmp, true); }
     }
+
+    [Fact]
+    public void InstallRejectsUnmanagedFilesBeforeWritingAndMatchesUninstallRoots()
+    {
+        var tmp = Directory.CreateTempSubdirectory("3ad-check-").FullName;
+        try
+        {
+            var max = Path.Combine(tmp, "Max");
+            var payload = Path.Combine(tmp, "payload");
+            var profile = Path.Combine(tmp, "profile");
+            string plugin = Path.Combine(max, "plugins", "RapidDraft.dlu");
+            string startup = Path.Combine(max, "scripts", "startup", "RapidDraft.ms");
+            foreach (string file in new[] { plugin, Path.Combine(payload,"Plugin","RapidDraft.dlu"),
+                                           Path.Combine(payload,"Startup","RapidDraft.ms") })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, file);
+            }
+            Assert.Throws<IOException>(() => InstallerCore.Install(max, profile, "2026", payload));
+            Assert.Equal(plugin, File.ReadAllText(plugin));
+            Assert.False(File.Exists(startup));
+            File.Delete(plugin);
+            var files = InstallerCore.Install(max, profile, "2026", payload);
+            var record = new InstalledVersionRecord { MaxRoot = max, Year = "2026", ProfileRoot = profile,
+                Files = files.ToList(), Sha256 = files.ToDictionary(file => file, InstallerCore.Hash) };
+            Assert.Throws<InvalidDataException>(() => InstallerUninstaller.RemoveOwnedFiles(record, tmp));
+            Assert.True(File.Exists(startup));
+            InstallerUninstaller.RemoveOwnedFiles(record, profile);
+            Assert.False(File.Exists(plugin) || File.Exists(startup));
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
 }

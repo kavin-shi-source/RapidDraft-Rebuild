@@ -10,38 +10,71 @@ public static class InstallerCore
     public static IReadOnlyList<string> Install(
         string maxRoot, string localAppData, string year, string payloadDir)
     {
+        var plan = new CopyPlan();
+        var files = plan.AddPayload(maxRoot, localAppData, year, payloadDir, null);
         using var batch = new CopyBatch();
-        var files = CopyPayload(maxRoot, localAppData, year, payloadDir, batch);
+        plan.Apply(batch);
         batch.Commit();
         return files;
     }
 
-    private static IReadOnlyList<string> CopyPayload(
-        string maxRoot, string localAppData, string year, string payloadDir, CopyBatch batch)
+    private sealed class CopyPlan
     {
-        var roots = InstallationPaths.CreateRoots(maxRoot, localAppData, year);
-        var installed = new List<string>();
+        private readonly Dictionary<string, (string Source, string? Expected)> _entries =
+            new(StringComparer.OrdinalIgnoreCase);
 
-        foreach (KeyValuePair<string, IReadOnlyList<string>> kv in roots)
+        public List<string> AddPayload(string maxRoot, string profile, string year, string payload,
+            InstalledVersionRecord? record)
         {
-            string sourceDir = Path.Combine(payloadDir, kv.Key);
-            if (!Directory.Exists(sourceDir))
+            var installed = new List<string>();
+            foreach (var (key, roots) in InstallationPaths.CreateRoots(maxRoot, profile, year))
             {
-                continue;
-            }
-            foreach (string targetRoot in kv.Value)
-            {
-                foreach (string file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+                string source = Path.Combine(payload, key);
+                if (!Directory.Exists(source)) continue;
+                foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+                foreach (string root in roots)
                 {
-                    string rel = Path.GetRelativePath(sourceDir, file);
-                    string dest = Path.Combine(targetRoot, rel);
-                    batch.Copy(file, dest);
-                    installed.Add(dest);
+                    string target = Path.GetFullPath(Path.Combine(root, Path.GetRelativePath(source, file)));
+                    if (!InstallationPaths.IsManagedPath(target, maxRoot, profile, year))
+                        throw new InvalidDataException("文件不在可管理的安装范围内：" + target);
+                    string? expected = null;
+                    if (record != null && record.Files.Contains(target, StringComparer.OrdinalIgnoreCase))
+                        record.Sha256.TryGetValue(target, out expected);
+                    Add(file, target, expected);
+                    installed.Add(target);
                 }
             }
+            if (installed.Count == 0) throw new InvalidDataException("没有可安装的文件。");
+            return installed;
         }
-        if (installed.Count == 0) throw new InvalidDataException("没有可安装的文件。");
-        return installed;
+
+        public void Add(string source, string target, string? expected)
+        {
+            if (_entries.TryGetValue(target, out var other) &&
+                (!string.Equals(source, other.Source, StringComparison.OrdinalIgnoreCase) ||
+                 !string.Equals(expected, other.Expected, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("多个安装记录指向同一目标：" + target);
+            _entries[target] = (source, expected);
+        }
+
+        public void Apply(CopyBatch batch)
+        {
+            var conflicts = new List<string>();
+            foreach (var (target, entry) in _entries)
+            {
+                for (string? part = target; part != null; part = Path.GetDirectoryName(part))
+                    if ((File.Exists(part) || Directory.Exists(part)) &&
+                        File.GetAttributes(part).HasFlag(FileAttributes.ReparsePoint))
+                        throw new IOException("安装目标包含链接：" + part);
+                if (Directory.Exists(target) || File.Exists(target) &&
+                    (entry.Expected == null || !Hash(target).Equals(entry.Expected, StringComparison.OrdinalIgnoreCase)))
+                    conflicts.Add(target);
+            }
+            if (conflicts.Count != 0)
+                throw new IOException("以下文件已修改或无法确认归属，尚未写入任何文件。请先备份并移出冲突文件：" +
+                    Environment.NewLine + string.Join(Environment.NewLine, conflicts));
+            foreach (var (target, entry) in _entries) batch.Copy(entry.Source, target, entry.Expected);
+        }
     }
 
     public static void ValidatePayload(string payload)
@@ -67,7 +100,12 @@ public static class InstallerCore
         manifest.Version = "3.3.7";
         manifest.InstalledAt = DateTimeOffset.Now;
         count = 0;
-        using var batch = new CopyBatch();
+        var plan = new CopyPlan();
+        var updates = new List<(InstalledVersionRecord Record, List<string> Files)>();
+        var previousScripts = manifest.Installations.SelectMany(r => r.Sha256)
+            .Where(pair => Path.GetFileName(pair.Key).Equals("Uninstall.ps1", StringComparison.OrdinalIgnoreCase))
+            .Select(pair => pair.Value).ToList();
+        foreach (var prior in manifest.Installations) InstallationPaths.CheckProfile(prior, localAppData);
         foreach (var target in targets)
         {
             string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(target.InstallDirectory));
@@ -78,14 +116,32 @@ public static class InstallerCore
                 record = new InstalledVersionRecord { MaxRoot = root, Year = target.Year };
                 manifest.Installations.Add(record);
             }
-            var files = CopyPayload(root, localAppData, target.Year, payload, batch);
-            foreach (var file in files) record.Sha256[file] = Hash(file);
-            record.Files = record.Files.Union(files, StringComparer.OrdinalIgnoreCase).ToList();
+            record.Sha256 = new Dictionary<string,string>(record.Sha256, StringComparer.OrdinalIgnoreCase);
+            record.ProfileRoot = Path.GetFullPath(localAppData);
+            var files = plan.AddPayload(root, localAppData, target.Year, payload, record);
+            updates.Add((record, files));
             count += files.Count;
         }
         if (count == 0) throw new InvalidOperationException("没有安装目标。");
-        batch.Copy(Path.Combine(payload, "Scripts/RapidDraft/Uninstall.ps1"),
-            Path.Combine(ManifestStore.ProductDataDirectory, "RapidDraft.Uninstall.ps1"));
+        string source = Path.Combine(payload, "Scripts/RapidDraft/Uninstall.ps1");
+        string global = Path.Combine(ManifestStore.ProductDataDirectory, "RapidDraft.Uninstall.ps1");
+        string? expected = manifest.UninstallerSha256;
+        if (expected == null && File.Exists(global))
+        {
+            // Pre-upgrade installers deployed two identical copies of the removal script.
+            string actual = Hash(global);
+            if (previousScripts.Contains(actual, StringComparer.OrdinalIgnoreCase) || Hash(source) == actual)
+                expected = actual;
+        }
+        plan.Add(source, global, expected);
+        using var batch = new CopyBatch();
+        plan.Apply(batch);
+        foreach (var (record, files) in updates)
+        {
+            foreach (var file in files) record.Sha256[file] = Hash(file);
+            record.Files = record.Files.Union(files, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        manifest.UninstallerSha256 = Hash(global);
         ManifestStore.Save(manifest);
         batch.Commit();
         return manifest;
@@ -102,7 +158,7 @@ public static class InstallerCore
         private readonly Stack<(string Target, string? Backup)> _changes = new();
         private bool _committed;
 
-        public void Copy(string source, string target)
+        public void Copy(string source, string target, string? expected)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             string stage = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -112,6 +168,8 @@ public static class InstallerCore
                 File.Copy(source, stage);
                 if (File.Exists(target))
                 {
+                    if (expected == null || !Hash(target).Equals(expected, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("安装期间目标文件发生变化：" + target);
                     backup = stage + ".bak";
                     File.Replace(stage, target, backup);
                 }

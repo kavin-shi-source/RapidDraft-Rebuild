@@ -8,6 +8,11 @@ try {
     $script = Join-Path $root 'Uninstall.ps1'
     Copy-Item (Join-Path $PSScriptRoot '..\deploy\Uninstall.ps1') $script
     $files = @('owned.ms','edited.pat','locked.ms') | ForEach-Object { Join-Path $dir $_ }
+    foreach ($extra in 'plugins\RapidDraft.dlu','scripts\startup\RapidDraft.ms') {
+        $path = Join-Path $maxRoot $extra
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path)) | Out-Null
+        $files += $path
+    }
     $hashes = @{}
     foreach ($file in $files) {
         [IO.File]::WriteAllText($file, 'installed')
@@ -29,6 +34,7 @@ try {
     if ([IO.File]::ReadAllText($user) -ne 'user' -or [IO.File]::ReadAllText($files[1]) -ne 'edited') {
         throw 'Unmanaged or modified content was lost'
     }
+    if ([IO.File]::Exists($files[3]) -or [IO.File]::Exists($files[4])) { throw 'Plugin or startup file survived' }
     Write-Host 'Isolated PowerShell uninstall and locked-file retry verified'
 }
 finally {

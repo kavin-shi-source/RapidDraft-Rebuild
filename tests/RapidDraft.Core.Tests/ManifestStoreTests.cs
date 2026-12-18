@@ -103,11 +103,24 @@ public class ManifestStoreTests : IDisposable
         var first = new DetectedMaxInstallation("2025", Path.Combine(_dir, "max25"));
         var second = new DetectedMaxInstallation("2026", Path.Combine(_dir, "max26"));
         var both = new[] { first, second };
+        // Fail after copying all targets, during manifest publication.
+        Directory.CreateDirectory(ManifestStore.ManifestPath);
+        Assert.ThrowsAny<Exception>(() => InstallerCore.InstallSelected(both, local, payload, out _));
+        Assert.False(File.Exists(Path.Combine(first.InstallDirectory, script)));
+        Assert.False(File.Exists(Path.Combine(second.InstallDirectory, script)));
+        Directory.Delete(ManifestStore.ManifestPath);
         InstallerCore.InstallSelected(both, local, payload, out _);
         File.WriteAllText(Path.Combine(payload, script), "upgrade");
         string firstFile = Path.Combine(first.InstallDirectory, "scripts/RapidDraft/RapidDraft.Main.ms");
         string secondFile = Path.Combine(second.InstallDirectory, "scripts/RapidDraft/RapidDraft.Main.ms");
         string oldManifest = File.ReadAllText(ManifestStore.ManifestPath);
+        File.WriteAllText(secondFile, "custom");
+        var conflict = Assert.ThrowsAny<IOException>(() => InstallerCore.InstallSelected(both, local, payload, out _));
+        Assert.Contains(secondFile, conflict.Message);
+        Assert.Equal("custom", File.ReadAllText(secondFile));
+        Assert.Equal("initial", File.ReadAllText(firstFile));
+        Assert.Equal(oldManifest, File.ReadAllText(ManifestStore.ManifestPath));
+        File.WriteAllText(secondFile, "initial");
         using (File.Open(secondFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             Assert.ThrowsAny<IOException>(() => InstallerCore.InstallSelected(both, local, payload, out _));
         Assert.Equal(oldManifest, File.ReadAllText(ManifestStore.ManifestPath));

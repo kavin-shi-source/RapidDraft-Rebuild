@@ -34,6 +34,7 @@ public sealed record PackageVersion(string Year, string RegistryVersion);
 public sealed class InstalledVersionRecord
 {
     public string Year { get; set; } = "";
+    public string? ProfileRoot { get; set; }
     public string MaxRoot { get; set; } = "";
     public List<string> Files { get; set; } = new List<string>();
     public string ScriptFolderName { get; set; } = "RapidDraft";
@@ -46,6 +47,7 @@ public sealed class InstallManifest
 {
     public string Product { get; set; } = "RapidDraft";
     public string Version { get; set; } = "";
+    public string? UninstallerSha256 { get; set; }
     public DateTimeOffset InstalledAt { get; set; }
     public List<InstalledVersionRecord> Installations { get; set; } = new List<InstalledVersionRecord>();
 }

@@ -37,8 +37,9 @@ public static class InstallerUninstaller
     /// <summary>Only remove unchanged files owned by a hashed installation record.</summary>
     public static void Uninstall(InstallManifest manifest)
     {
-        foreach (var record in manifest.Installations)
-            RemoveOwnedFiles(record, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        foreach (var record in manifest.Installations) InstallationPaths.CheckProfile(record, local);
+        foreach (var record in manifest.Installations) RemoveOwnedFiles(record, local);
         if (File.Exists(ManifestStore.ManifestPath)) File.Delete(ManifestStore.ManifestPath);
     }
 
@@ -46,16 +47,14 @@ public static class InstallerUninstaller
     {
         if (!Path.IsPathFullyQualified(record.MaxRoot) || record.ScriptFolderName != "RapidDraft")
             throw new InvalidDataException("无效的安装根目录。");
-        var roots = InstallationPaths.CreateRoots(record.MaxRoot, localAppData, record.Year);
+        InstallationPaths.CheckProfile(record, localAppData);
         string scripts = Path.GetFullPath(Path.Combine(record.MaxRoot, "scripts", "RapidDraft"));
-        var allowed = roots["UserMacros"].Concat(roots["UserIcons"]).Append(scripts).Select(Path.GetFullPath).ToArray();
         var pending = new List<string>();
         foreach (string path in record.Files.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!record.Sha256.TryGetValue(path, out string? expected)) continue;
             string file = Path.GetFullPath(path);
-            if (!Path.IsPathFullyQualified(path) || !allowed.Any(root =>
-                file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+            if (!InstallationPaths.IsManagedPath(path, record.MaxRoot, localAppData, record.Year))
                 throw new InvalidDataException("文件不属于安装目录：" + path);
             try
             {

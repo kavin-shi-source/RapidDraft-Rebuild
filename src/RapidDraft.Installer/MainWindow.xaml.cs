@@ -86,7 +86,14 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "安装失败：" + ex.Message;
+            StatusText.Text = "安装失败，详情见错误提示。";
+            var details = new TextBox
+            {
+                Text = ex.Message, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(12)
+            };
+            new Window { Owner = this, Title = "安装失败", Width = 600, Height = 340,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = details }.ShowDialog();
         }
     }
 }

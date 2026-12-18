@@ -11,8 +11,13 @@ foreach ($record in $manifest.Installations) {
     if ($record.Year -notmatch '^[0-9]{4}$' -or $record.MaxRoot -notmatch '^[A-Za-z]:[\\/]' -or
         $record.ScriptFolderName -ne 'RapidDraft') { throw 'Invalid installation root' }
     $scripts = [IO.Path]::GetFullPath((Join-Path $record.MaxRoot 'scripts\RapidDraft'))
+    if ($record.ProfileRoot -and [IO.Path]::GetFullPath($record.ProfileRoot) -ne [IO.Path]::GetFullPath($env:LOCALAPPDATA)) {
+        throw "Retry with the original installer account: $($record.ProfileRoot)"
+    }
+    $plugins = [IO.Path]::GetFullPath((Join-Path $record.MaxRoot 'plugins'))
+    $startup = [IO.Path]::GetFullPath((Join-Path $record.MaxRoot 'scripts\startup'))
     $folders += $scripts
-    $roots = @($scripts)
+    $roots = @($scripts, (Join-Path $plugins 'RapidDraft'))
     foreach ($lang in 'CHS','ENU') {
         $profileRoot = Join-Path $env:LOCALAPPDATA "Autodesk\3dsMax\$($record.Year) - 64bit\$lang"
         $roots += Join-Path $profileRoot 'usermacros'
@@ -23,7 +28,9 @@ foreach ($record in $manifest.Installations) {
         $hash = $record.Sha256.PSObject.Properties[[string]$file]
         if (!$hash) { continue }
         $full = [IO.Path]::GetFullPath($file)
-        if ($full -ne $file -or !($roots | Where-Object { $full.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) })) {
+        $named = ([IO.Path]::GetDirectoryName($full) -in @($plugins, $startup)) -and
+            [IO.Path]::GetFileName($full).StartsWith('RapidDraft', [StringComparison]::OrdinalIgnoreCase)
+        if ($full -ne $file -or (!$named -and !($roots | Where-Object { $full.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) }))) {
             throw "Unexpected uninstall path: $file"
         }
         if (!(Test-Path -LiteralPath $full)) { continue }
@@ -42,3 +49,6 @@ if ($FilesOnly) { return }
 $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\RapidDraft'
 if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Force }
 Remove-Item -LiteralPath $manifestFile -Force
+if ($manifest.UninstallerSha256 -and (Get-FileHash -LiteralPath $PSCommandPath).Hash -eq $manifest.UninstallerSha256) {
+    Remove-Item -LiteralPath $PSCommandPath -Force
+}
