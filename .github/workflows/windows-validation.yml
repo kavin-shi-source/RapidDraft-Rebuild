@@ -19,6 +19,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: python tests/validate_branding.py
+      - name: Check isolated PowerShell uninstall
+        shell: powershell
+        run: ./tests/validate_uninstall.ps1
       - run: dotnet restore RapidDraft.sln
       - run: dotnet build RapidDraft.sln --configuration Release --no-restore
       - run: dotnet test RapidDraft.sln --configuration Release --no-build --logger "trx"
@@ -31,6 +34,7 @@ jobs:
       - run: python tests/validate_dxf.py dxf-validation/roundtrip.dxf
       - run: python -m pip install pymupdf==1.26.7
       - run: python tests/validate_pdf.py dxf-validation/large-stage.pdf
+      - run: python tests/validate_paint_order.py dxf-validation
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -39,6 +43,7 @@ jobs:
             **/TestResults/*.trx
             dxf-validation/*.dxf
             dxf-validation/*.pdf
+            dxf-validation/*.svg
   package:
     needs: build-and-test
     runs-on: windows-latest

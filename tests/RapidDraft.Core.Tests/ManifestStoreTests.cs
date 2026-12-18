@@ -84,4 +84,37 @@ public class ManifestStoreTests : IDisposable
             if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true);
         }
     }
+
+    [Fact]
+    public void MultiVersionUpgradeRollsBackOnLockedSecondTarget()
+    {
+        string payload = Path.Combine(_dir, "payload");
+        string local = Path.Combine(_dir, "profiles");
+        string script = "Scripts/RapidDraft/RapidDraft.Main.ms";
+        foreach (var relative in new[] { script, "Scripts/RapidDraft/RapidDraft.App.exe",
+            "Scripts/RapidDraft/RapidDraft.Bridge.dll", "Scripts/RapidDraft/Uninstall.ps1",
+            "UserMacros/RapidDraft-RapidDraft.mcr", "UserIcons/Kavin3AD_16i.bmp", "UserIcons/Kavin3AD_16a.bmp",
+            "UserIcons/Kavin3AD_24i.bmp", "UserIcons/Kavin3AD_24a.bmp" })
+        {
+            string file = Path.Combine(payload, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "initial");
+        }
+        var first = new DetectedMaxInstallation("2025", Path.Combine(_dir, "max25"));
+        var second = new DetectedMaxInstallation("2026", Path.Combine(_dir, "max26"));
+        var both = new[] { first, second };
+        InstallerCore.InstallSelected(both, local, payload, out _);
+        File.WriteAllText(Path.Combine(payload, script), "upgrade");
+        string firstFile = Path.Combine(first.InstallDirectory, "scripts/RapidDraft/RapidDraft.Main.ms");
+        string secondFile = Path.Combine(second.InstallDirectory, "scripts/RapidDraft/RapidDraft.Main.ms");
+        string oldManifest = File.ReadAllText(ManifestStore.ManifestPath);
+        using (File.Open(secondFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => InstallerCore.InstallSelected(both, local, payload, out _));
+        Assert.Equal(oldManifest, File.ReadAllText(ManifestStore.ManifestPath));
+        Assert.Equal("initial", File.ReadAllText(firstFile));
+        InstallerCore.InstallSelected(new[] { first }, local, payload, out _);
+        Assert.Equal(2, ManifestStore.Load()!.Installations.Count);
+        Assert.Equal("upgrade", File.ReadAllText(firstFile));
+        Assert.Equal("initial", File.ReadAllText(secondFile));
+    }
 }

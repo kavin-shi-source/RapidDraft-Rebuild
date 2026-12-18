@@ -1,4 +1,5 @@
 # Only remove unchanged, recorded files. Failures leave the manifest for retry.
+param([switch]$FilesOnly)
 $ErrorActionPreference = 'Stop'
 $manifestFile = Join-Path $PSScriptRoot 'install-manifest.json'
 $manifest = Get-Content -LiteralPath $manifestFile -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -37,6 +38,7 @@ foreach ($dir in $folders) {
     if ([IO.Directory]::Exists($dir) -and !([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint) -and
         ![IO.Directory]::GetFileSystemEntries($dir).Length) { [IO.Directory]::Delete($dir, $false) }
 }
+if ($FilesOnly) { return }
 $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\RapidDraft'
 if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Force }
 Remove-Item -LiteralPath $manifestFile -Force

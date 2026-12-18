@@ -21,6 +21,7 @@ public partial class App : Application
             if (!window.IsLoaded || !window.IsEnabled)
                 throw new InvalidOperationException("Installer window did not load.");
             RapidDraft.Branding.WindowBranding.VerifyAssets(window);
+            RapidDraft.Installer.Core.InstallerCore.ValidatePayload(Path.Combine(AppContext.BaseDirectory, "payload"));
             File.WriteAllText(e.Args[1], "OK: installer window and both icon resources loaded.");
             Shutdown(0);
         }

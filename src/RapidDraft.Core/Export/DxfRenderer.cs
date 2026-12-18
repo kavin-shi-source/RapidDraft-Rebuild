@@ -45,6 +45,11 @@ public static class DxfRenderer
 
         foreach (ColorPlanTriangle triangle in dto.ColorPlans)
             AddSolid(new[] { triangle.P1, triangle.P2, triangle.P3 });
+        foreach (HatchItem hatch in dto.Hatches)
+        {
+            if(hatch.IsSolid)foreach(var triangle in HatchRegionFinder.Triangles(hatch))AddSolid(triangle);
+            else foreach (HatchSegment segment in hatch.Segments(1f)) AddLine(segment.A, segment.B);
+        }
         foreach (ExportPolylineDto polyline in dto.Polylines)
         {
             if (polyline.Curve is DrawingCurve curve && curve.IsValid) AddCurve(curve, polyline);
@@ -67,11 +72,6 @@ public static class DxfRenderer
             AddPolyline(points);
             AddSolid(LeaderGeometry.Arrow(leader));
             AddText(points[^1], leader.TextSize, leader.Text, 0);
-        }
-        foreach (HatchItem hatch in dto.Hatches)
-        {
-            if(hatch.IsSolid)foreach(var triangle in HatchRegionFinder.Triangles(hatch))AddSolid(triangle);
-            else foreach (HatchSegment segment in hatch.Segments(1f)) AddLine(segment.A, segment.B);
         }
         foreach (FrameItem frame in dto.Frames)
         {

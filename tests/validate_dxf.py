@@ -7,6 +7,8 @@ assert document.dxfversion == "AC1024"
 assert document.units == 4, f"Wrong units: {document.units}"
 auditor = document.audit()
 assert not auditor.errors, [(e.code, e.message) for e in auditor.errors]
+for fix in auditor.fixes:
+    print(f"DXF audit correction {fix.code}: {fix.message}")
 model = document.modelspace()
 outline = next(e for e in model.query("LWPOLYLINE") if e.dxf.layer == "舞台")
 assert outline.closed

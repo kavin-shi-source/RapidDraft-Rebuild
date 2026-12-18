@@ -236,4 +236,39 @@ public class SvgDxfTests
         Assert.True(arc.Extrema().Min(p => p.X) > 100);
         Assert.Equal(150f, arc.Extrema().Max(p => p.X), 3);
     }
+
+    [Fact]
+    public void RealExportKeepsLineVisibleAcrossSolidAndHole()
+    {
+        var dto = new ExportSceneDto { Bounds = new(0, 0, 100, 100) };
+        dto.Hatches.Add(new HatchItem
+        {
+            Pattern = PatHatchPatterns.Solid(),
+            Region = { new(0, 0), new(100, 0), new(100, 100), new(0, 100) },
+            Holes = { new() { new(40, 40), new(60, 40), new(60, 60), new(40, 60) } }
+        });
+        dto.Polylines.Add(new ExportPolylineDto { Width = 2, Points = { new(5, 50), new(95, 50) } });
+        dto.Texts.Add(new TextItem { Position = new(50, 75), Value = "TEST", Size = 10 });
+        string svg = SvgRenderer.Render(dto);
+        using var pdf = new MemoryStream();
+        PdfRenderer.Render(dto, pdf, new PdfExportOptions(Paper: "A4", Orientation: "Portrait", ScaleDenominator: 1));
+        Assert.Contains("evenodd", svg);
+        Assert.True(pdf.Length > 100);
+        string? directory = Environment.GetEnvironmentVariable("RAPIDDRAFT_DXF_TEST_ARTIFACTS");
+        if (string.IsNullOrWhiteSpace(directory)) return;
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "paint.svg"), svg);
+        File.WriteAllBytes(Path.Combine(directory, "paint.pdf"), pdf.ToArray());
+    }
+
+    [Fact]
+    public void DxfDetailPreservesHiddenLine()
+    {
+        var dto = new ExportSceneDto();
+        dto.DetailViews.Add(new DetailViewItem { Radius = 10,
+            Content = { new RenderPolyline { HiddenLine = true, Points = { new(-5, 0), new(5, 0) } } } });
+        var drawing = ReadDxf(dto);
+        Assert.Contains(drawing.Entities.Polylines2D, path =>
+            string.Equals("Dashed", path.Linetype.Name, StringComparison.OrdinalIgnoreCase));
+    }
 }
