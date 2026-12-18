@@ -498,7 +498,8 @@ public partial class MainWindow : Window
     private void AvoidOverlap_Click(object sender, RoutedEventArgs e)
     {
         _dimensionStyle.AvoidTextOverlap = AvoidOverlapToggle.IsChecked == true;
-        try { AppConfiguration.WriteJson("dimension-style.json", _dimensionStyle); _defaults = _dimensionStyle.Copy(); }
+        _defaults.AvoidTextOverlap = _dimensionStyle.AvoidTextOverlap;
+        try { AppConfiguration.WriteJson("dimension-style.json", _defaults); }
         catch (Exception ex) { MessageBox.Show("保存避让设置失败：" + ex.Message); }
         StatusText.Text = _dimensionStyle.AvoidTextOverlap ? "已开启新建/编辑标注自动避让。" : "已关闭自动避让。";
     }
@@ -562,7 +563,8 @@ public partial class MainWindow : Window
         {
             _dimensionStyle.DefaultTextSize = dialog.TextSize;
             Canvas.SetDimensionStyle(_dimensionStyle);
-            try { AppConfiguration.WriteJson("dimension-style.json", _dimensionStyle); _defaults = _dimensionStyle.Copy(); }
+            _defaults.DefaultTextSize = dialog.TextSize;
+            try { AppConfiguration.WriteJson("dimension-style.json", _defaults); }
             catch (Exception ex) { MessageBox.Show("字号已应用到本次运行，但保存设置失败：" + ex.Message); }
             StatusText.Text = $"新建标注默认字高：{dialog.TextSize:g} mm";
         }

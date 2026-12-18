@@ -170,8 +170,6 @@ public static class SvgRenderer
         return sb.ToString();
     }
 
-    private static System.Drawing.PointF Neg(System.Drawing.PointF p) => new(-p.X, -p.Y);
-
     private static string Line(System.Drawing.PointF a, System.Drawing.PointF b, float minX, float maxY)
         => $"    <line x1=\"{F(Sx(a, minX))}\" y1=\"{F(Sy(a, maxY))}\" x2=\"{F(Sx(b, minX))}\" y2=\"{F(Sy(b, maxY))}\" stroke-width=\"0.05\"/>\n";
 

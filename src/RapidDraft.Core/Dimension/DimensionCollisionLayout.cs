@@ -1,4 +1,6 @@
 using System.Drawing;
+using NetTopologySuite.Geometries;
+using NetTopologySuite.Index.Strtree;
 
 namespace RapidDraft.Core.Dimension;
 
@@ -44,6 +46,7 @@ public static class DimensionCollisionLayout
     public static Result Plan(IReadOnlyList<DimensionItem> all, IEnumerable<DimensionItem> targets, DimensionStyle style)
     {
         var targetSet = targets.ToHashSet();
+        var bases = new Dictionary<DimensionItem, DimensionGeometry>();
         var changes = new Dictionary<DimensionItem, PointF?>();
         var labels = new List<RectangleF>();
         var lines = new List<(PointF A, PointF B)>();
@@ -53,6 +56,7 @@ public static class DimensionCollisionLayout
             var copy = item.Clone();
             copy.TextDisplacement = null;
             var baseGeometry = DimensionGeometry.Compute(copy, style);
+            bases[item] = baseGeometry;
             lines.AddRange(baseGeometry.Lines);
             foreach (var arc in baseGeometry.Arcs)
                 for (int i = 1; i < arc.Count; i++) lines.Add((arc[i - 1], arc[i]));
@@ -61,21 +65,27 @@ public static class DimensionCollisionLayout
 
             if (!targetSet.Contains(item))
             {
-                var fixedGeometry = DimensionGeometry.Compute(item, style);
+                var fixedGeometry = baseGeometry.Candidate(item.Kind, item.TextDisplacement);
                 if (fixedGeometry.Texts.Count > 0) labels.Add(LabelBounds(fixedGeometry));
                 lines.AddRange(fixedGeometry.Lines.Skip(baseGeometry.Lines.Count));
             }
         }
 
+        var obstacles = new STRtree<int>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var (a, b) = lines[i];
+            obstacles.Insert(new Envelope(a.X, b.X, a.Y, b.Y), i);
+        }
+        obstacles.Build();
+        var connectors = new List<(PointF A, PointF B)>();
         int unresolved = 0;
         // Stable drawing order: existing clear labels are preferred, later ones move.
         foreach (var item in all.Where(targetSet.Contains))
         {
-            var copy = item.Clone();
-            copy.TextDisplacement = null;
-            var original = DimensionGeometry.Compute(copy, style);
+            var original = bases[item];
             if (original.Texts.Count == 0 || !DimensionStyle.IsValidTextSize(original.TextSize)) continue;
-            var current = DimensionGeometry.Compute(item, style);
+            var current = original.Candidate(item.Kind, item.TextDisplacement);
             PointF? chosen = item.TextDisplacement;
             DimensionGeometry placed = current;
             bool found = Fits(current, original);
@@ -83,10 +93,10 @@ public static class DimensionCollisionLayout
             {
                 foreach (PointF offset in Candidates(original, item.Kind))
                 {
-                    copy.TextDisplacement = offset == PointF.Empty ? null : offset;
-                    var candidate = DimensionGeometry.Compute(copy, style);
+                    PointF? displacement = offset == PointF.Empty ? null : offset;
+                    var candidate = original.Candidate(item.Kind, displacement);
                     if (!Fits(candidate, original)) continue;
-                    chosen = copy.TextDisplacement;
+                    chosen = displacement;
                     placed = candidate;
                     found = true;
                     break;
@@ -95,7 +105,7 @@ public static class DimensionCollisionLayout
             if (!found) unresolved++;
             else if (chosen != item.TextDisplacement) changes[item] = chosen;
             labels.Add(LabelBounds(placed));
-            lines.AddRange(placed.Lines.Skip(original.Lines.Count));
+            connectors.AddRange(placed.Lines.Skip(original.Lines.Count));
         }
         return new Result(changes, unresolved);
 
@@ -103,7 +113,9 @@ public static class DimensionCollisionLayout
         {
             RectangleF box = LabelBounds(candidate);
             if (labels.Any(box.IntersectsWith)) return false;
-            if (lines.Any(line => Intersects(box, line.A, line.B))) return false;
+            foreach (int index in obstacles.Query(new Envelope(box.Left, box.Right, box.Top, box.Bottom)))
+                if (Intersects(box, lines[index].A, lines[index].B)) return false;
+            if (connectors.Any(line => Intersects(box, line.A, line.B))) return false;
             // The new connector must not run through previously allocated label boxes.
             foreach (var line in candidate.Lines.Skip(original.Lines.Count))
                 if (labels.Any(label => Intersects(label, line.A, line.B))) return false;

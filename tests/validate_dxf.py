@@ -9,6 +9,9 @@ auditor = document.audit()
 assert not auditor.errors, [(e.code, e.message) for e in auditor.errors]
 for fix in auditor.fixes:
     print(f"DXF audit correction {fix.code}: {fix.message}")
+    # Known netDxf metadata issue. Never accept a silent geometry correction.
+    assert fix.code == 202 and "invalid owner handle of RASTERVARIABLES(" in fix.message, fix.message
+assert len(auditor.fixes) <= 1, "Additional DXF corrections require review"
 model = document.modelspace()
 outline = next(e for e in model.query("LWPOLYLINE") if e.dxf.layer == "舞台")
 assert outline.closed

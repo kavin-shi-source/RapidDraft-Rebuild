@@ -120,4 +120,25 @@ public class ProjectSerializerTests
         next.Style.Precision = 0;
         Assert.Equal(2, defaults.Precision);
     }
+
+    [Fact]
+    public void MissingRootDataCannotMasqueradeAsBlankDrawing()
+    {
+        Assert.Throws<System.Text.Json.JsonException>(() => ProjectSerializer.Deserialize("{}"));
+        Assert.Throws<System.Text.Json.JsonException>(() => ProjectSerializer.Deserialize("{\"Source\":{}}"));
+        var legacy = ProjectSerializer.Deserialize("{\"Source\":{},\"Scene\":{}}");
+        Assert.Null(legacy.DimensionStyle);
+    }
+
+    [Fact]
+    public void ReviewFlagPersistsAndLeavesOriginalSnapshotUntouched()
+    {
+        var file = new ProjectFile();
+        file.Scene.Dimensions.Add(new DimensionItem());
+        var before = file.Scene.Clone();
+        file.Scene.MarkGeometryChanged();
+        Assert.False(before.NeedsGeometryReview);
+        Assert.True(ProjectSerializer.Deserialize(ProjectSerializer.Serialize(file)).Scene.NeedsGeometryReview);
+        Assert.True(file.Scene.Clone().NeedsGeometryReview);
+    }
 }

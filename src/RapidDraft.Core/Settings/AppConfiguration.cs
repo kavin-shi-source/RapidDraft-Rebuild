@@ -4,7 +4,7 @@ namespace RapidDraft.Core.Settings;
 
 /// <summary>
 /// 三级配置读取：%LocalAppData%\RapidDraft\Settings → 程序目录\配置文件\ → %LocalAppData%\MaxToCAD。
-/// 写入用临时文件 + File.Replace 原子替换。
+/// 写入用唯一临时文件 + 同目录 原子替换。
 /// </summary>
 public static class AppConfiguration
 {
@@ -40,16 +40,13 @@ public static class AppConfiguration
     {
         Directory.CreateDirectory(DirectoryPath);
         string target = Path.Combine(DirectoryPath, fileName);
-        string tmp = target + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(value, Json));
-        if (File.Exists(target))
+        string tmp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
         {
-            File.Replace(tmp, target, destinationBackupFileName: null);
+            File.WriteAllText(tmp, JsonSerializer.Serialize(value, Json));
+            File.Move(tmp, target, overwrite: true);
         }
-        else
-        {
-            File.Move(tmp, target);
-        }
+        finally { File.Delete(tmp); }
     }
 
     /// <summary>解析配置文件路径（三级查找，缺省回退用户目录）。</summary>

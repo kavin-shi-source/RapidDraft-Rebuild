@@ -17,6 +17,12 @@ public sealed record PreparedProject(RenderModel Model, DimensionStyle Style, Re
             scene.Frames == null || scene.Hatches == null || scene.DetailViews == null)
             throw new InvalidDataException("工程缺少必要的图纸或场景数据。");
 
+        if (scene.Dimensions.Any(d => d == null || !DimensionStyle.IsValidTextSize(d.TextSize) || d.Id == null) ||
+            scene.Leaders.Any(l => l == null || l.Text == null || !float.IsFinite(l.TextSize) || l.TextSize <= 0) ||
+            scene.Texts.Any(t => t == null || t.Value == null || !float.IsFinite(t.Size) || t.Size <= 0 || !float.IsFinite(t.Rotation)) ||
+            scene.Frames.Any(f => f == null || f.Title == null || f.Bounds.Width <= 0 || f.Bounds.Height <= 0) ||
+            scene.DetailViews.Any(v => v?.Content == null || !float.IsFinite(v.Factor * v.Radius) || v.Factor <= 0 || v.Radius <= 0))
+            throw new InvalidDataException("工程标注、图框或详图无效。");
         var style = (file.DimensionStyle?.IsValid() == true ? file.DimensionStyle : defaults).Copy();
         if (!style.IsValid()) style = new DimensionStyle();
         if (scene.LayerDefinitions.Count > 0 && !LayerLibrary.Valid(scene.LayerDefinitions))
@@ -30,7 +36,8 @@ public sealed record PreparedProject(RenderModel Model, DimensionStyle Style, Re
             if (hatch?.Region == null || hatch.Region.Count < 3 || hatch.Holes == null ||
                 hatch.Holes.Any(h => h == null || h.Count < 3) || hatch.Pattern?.Lines == null ||
                 hatch.Pattern.Lines.Any(line => line?.Dashes == null || !float.IsFinite(line.DeltaY) ||
-                    !float.IsFinite(line.Angle) || line.Dashes.Any(d => !float.IsFinite(d))) ||
+                    !float.IsFinite(line.Angle) || !float.IsFinite(line.DeltaX) ||
+                    !float.IsFinite(line.X) || !float.IsFinite(line.Y) || line.Dashes.Any(d => !float.IsFinite(d))) ||
                 !float.IsFinite(hatch.Scale) || !float.IsFinite(hatch.Rotation))
                 throw new InvalidDataException("工程填充无效。");
 

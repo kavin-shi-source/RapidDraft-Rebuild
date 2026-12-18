@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("RapidDraft.Core.Tests")]
+
 namespace RapidDraft.Core.Corel;
 
 public sealed record CorelDrawResult(string OutputPath, bool ClosedApplication);
@@ -53,31 +55,7 @@ public static class CorelDrawAutomation
                 appObject = Activator.CreateInstance(type);
             }
 
-            dynamic app = appObject!;
-            app.Visible = true;
-            dynamic doc = app.CreateDocument();
-            // COM activation can return a shared application, even after GetActiveObject failed.
-            // The only object whose lifetime belongs to this export is the new document.
-            try
-            {
-                doc.Unit = 3;
-                doc.ActiveLayer.Import(svgPath);
-                dynamic saveOptions = app.CreateStructSaveAsOptions();
-                saveOptions.Version = CorelFileFormat.ForInstallation(installation).Version;
-                saveOptions.Overwrite = true;
-                doc.SaveAs(outputPath, saveOptions);
-            }
-            catch
-            {
-                if (closeAfterSend)
-                {
-                    try { doc.Close(); }
-                    catch (Exception error) { System.Diagnostics.Trace.TraceWarning(error.Message); }
-                }
-                throw;
-            }
-            if (closeAfterSend) doc.Close();
-            return new CorelDrawResult(outputPath, false);
+            return WriteDocument(appObject!, svgPath, outputPath, CorelFileFormat.ForInstallation(installation).Version, closeAfterSend);
         }
         finally
         {
@@ -86,6 +64,36 @@ public static class CorelDrawAutomation
                 Marshal.ReleaseComObject(appObject);
             }
         }
+    }
+
+    internal static CorelDrawResult WriteDocument(object application, string svgPath, string outputPath,
+        object version, bool closeAfterSend)
+    {
+        dynamic app = application;
+        app.Visible = true;
+        dynamic doc = app.CreateDocument();
+        // COM activation can return a shared application, even after GetActiveObject failed.
+        // The only object whose lifetime belongs to this export is the new document.
+        try
+        {
+            doc.Unit = 3;
+            doc.ActiveLayer.Import(svgPath);
+            dynamic saveOptions = app.CreateStructSaveAsOptions();
+            saveOptions.Version = (dynamic)version;
+            saveOptions.Overwrite = true;
+            doc.SaveAs(outputPath, saveOptions);
+        }
+        catch
+        {
+            if (closeAfterSend)
+            {
+                try { doc.Close(); }
+                catch (Exception error) { System.Diagnostics.Trace.TraceWarning(error.Message); }
+            }
+            throw;
+        }
+        if (closeAfterSend) doc.Close();
+        return new CorelDrawResult(outputPath, false);
     }
 
     [DllImport("oleaut32.dll", PreserveSig = false)]

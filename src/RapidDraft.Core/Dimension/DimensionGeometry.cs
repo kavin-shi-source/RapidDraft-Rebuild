@@ -16,10 +16,10 @@ public sealed class DimensionGeometry
     public float ArrowSize { get; private set; }
 
     // 通用绘制原语（渲染器统一消费）
-    public List<(PointF A, PointF B)> Lines { get; } = new();
+    public List<(PointF A, PointF B)> Lines { get; private set; } = new();
     public List<List<PointF>> Arrows { get; } = new();
     public List<List<PointF>> Arcs { get; } = new();
-    public List<(PointF Position, float Rotation, string Text)> Texts { get; } = new();
+    public List<(PointF Position, float Rotation, string Text)> Texts { get; private set; } = new();
 
     // Aligned 专用（保留，供历史调用/测试）
     public PointF Start { get; private set; }
@@ -60,6 +60,18 @@ public sealed class DimensionGeometry
         if (item.TextDisplacement is PointF offset && float.IsFinite(offset.X) && float.IsFinite(offset.Y))
             geometry.DisplaceText(item.Kind, offset);
         return geometry;
+    }
+
+    // Layout candidates share immutable arc and arrow data. Only label and connector lists change.
+    internal DimensionGeometry Candidate(string kind, PointF? displacement)
+    {
+        if (displacement is not PointF offset || offset == PointF.Empty ||
+            !float.IsFinite(offset.X) || !float.IsFinite(offset.Y)) return this;
+        var copy = (DimensionGeometry)MemberwiseClone();
+        copy.Lines = new(Lines);
+        copy.Texts = new(Texts);
+        copy.DisplaceText(kind, offset);
+        return copy;
     }
 
     /// <summary>Relocate only the label and connect it to its original dimension.</summary>
