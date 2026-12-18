@@ -25,12 +25,8 @@ public static class ColorPlan2D
                 projected.Add(default);
                 continue;
             }
-            projected.Add(view switch
-            {
-                "前视图" => new PointF(v[0], v[2]),
-                "左视图" => new PointF(v[1], v[2]),
-                _ => new PointF(v[0], v[1])
-            });
+            var projectedPoint = OrthographicViews.Project(view, v[0], v[1], v[2]);
+            projected.Add(new PointF((float)projectedPoint.X, (float)projectedPoint.Y));
         }
 
         byte r = asset.Color.Length >= 4 ? ToByte(asset.Color[0]) : (byte)180;

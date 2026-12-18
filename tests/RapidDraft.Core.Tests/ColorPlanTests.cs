@@ -37,6 +37,9 @@ public class ColorPlanTests
         Assert.Equal(new PointF(1, 3), front[0].P1); // (x, z)
 
         var left = ColorPlan2D.Build(asset, "左视图");
-        Assert.Equal(new PointF(2, 3), left[0].P1); // (y, z)
+        Assert.Equal(new PointF(-2, 3), left[0].P1);
+        Assert.Equal(new PointF(2, 3), ColorPlan2D.Build(asset, "右视图")[0].P1);
+        Assert.Equal(new PointF(-1, 3), ColorPlan2D.Build(asset, "后视图")[0].P1);
+        Assert.Equal(new PointF(1, -2), ColorPlan2D.Build(asset, "底视图")[0].P1);
     }
 }

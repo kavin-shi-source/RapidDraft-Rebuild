@@ -363,7 +363,7 @@ public partial class MainWindow : Window
         var dialog = new FrameOptionsDialog(Canvas.SelectedIds.Count > 0) { Owner = this };
         if (dialog.ShowDialog() == true)
         {
-            StatusText.Text = Canvas.AddStructuredFrame(dialog.Frame,dialog.SelectedOnly,dialog.Margin)
+            StatusText.Text = Canvas.AddStructuredFrame(dialog.Frame,dialog.SelectedOnly,dialog.ModelMarginMm)
                 ? "已添加图框及标题栏。实际 PDF 比例仍由导出设置决定。" : "没有可用的选择范围。";
         }
     }

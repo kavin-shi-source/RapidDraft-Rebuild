@@ -9,6 +9,18 @@ public class NumericInputTests
     private static bool Close(float a, float b) => Math.Abs(a - b) < 0.01f;
 
     [Fact]
+    public void NonzeroOriginAndExtremeGrid()
+    {
+        Assert.True(NumericInput.TryParsePoint("200,50", new PointF(100, 50), out var point));
+        Assert.Equal(new PointF(300, 100), point);
+        var grid = GridPositions.Visible(12000, 12000.01, 0.0002).ToArray();
+        Assert.InRange(grid.Length, 1, 51);
+        Assert.Equal(grid.Distinct().Count(), grid.Length);
+        Assert.Empty(GridPositions.Visible(0, 1e9, 0.0002));
+        Assert.Empty(GridPositions.Visible(0, 1, double.NaN));
+    }
+
+    [Fact]
     public void Parse_Absolute()
     {
         Assert.True(NumericInput.TryParsePoint("100,200", new PointF(0, 0), out var p));

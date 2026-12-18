@@ -30,4 +30,21 @@ public class HatchRegionTests
         double area=HatchRegionFinder.Triangles(hatch).Sum(t=>Math.Abs(((double)t[1].X-t[0].X)*(t[2].Y-t[0].Y)-((double)t[1].Y-t[0].Y)*(t[2].X-t[0].X))/2);
         Assert.Equal(8400d,area,3);
     }
+
+    [Fact]
+    public void PatDotsRespectPhaseClippingAndScale()
+    {
+        var pattern = PatHatchPatterns.Horizontal(10);
+        var family = pattern.Lines[0];
+        family.Dashes = new() { 0, -10 };
+        PointF[] outer = { new(0,-1), new(30,-1), new(30,1), new(0,1) };
+        var dots = HatchFill.Generate(pattern, outer, 1);
+        Assert.Equal(new float[] { 0,10,20 }, dots.Select(s => s.A.X).ToArray());
+        Assert.All(dots, s => Assert.InRange(s.B.X - s.A.X, 0.019f, 0.021f));
+        var holes = new List<List<PointF>> { new() { new(8,-0.5f), new(12,-0.5f), new(12,0.5f), new(8,0.5f) } };
+        Assert.Equal(2, HatchFill.Generate(pattern, outer, 1, holes: holes).Count);
+        Assert.Equal(2, HatchFill.Generate(pattern, outer, 2, origin: new(-15,0)).Count);
+        family.Dashes = new() { 5, 0, -5 };
+        Assert.Equal(6, HatchFill.Generate(pattern, outer, 1).Count);
+    }
 }

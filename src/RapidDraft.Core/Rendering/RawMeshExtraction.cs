@@ -51,98 +51,75 @@ public static class RawMeshReader
 {
     public static List<RawMeshObject> Read(string path) => Read(path, out _);
 
-    public static List<RawMeshObject> Read(string path, out string? activeView)
+    public static List<RawMeshObject> Read(string path, out string? activeView) =>
+        Read(path, out activeView, retainNormals: true);
+
+    public static List<RawMeshObject> Read(string path, out string? activeView, bool retainNormals)
     {
         activeView = null;
-        var result = new List<RawMeshObject>();
         using var reader = new StreamReader(path, System.Text.Encoding.UTF8);
-        string? line = reader.ReadLine();
-        if (line == null || !int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out int objCount))
+        int line = 0, number = 0;
+        string id = "";
+        InvalidDataException Error(string message) =>
+            new($"网格对象 {number} {id}，第 {line} 行：{message}");
+        string Next()
         {
-            return result;
+            line++;
+            return reader.ReadLine() ?? throw Error("数据截断。");
         }
-
-        for (int o = 0; o < objCount; o++)
+        string[] Fields(int count)
         {
-            string? id = reader.ReadLine();
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                continue;
-            }
-            string? header = reader.ReadLine();
-            if (header == null)
-            {
-                continue;
-            }
-            string[] hv = header.Split(' ');
-            if (hv.Length < 2 || !int.TryParse(hv[0], out int nv) || !int.TryParse(hv[1], out int nf))
-            {
-                continue;
-            }
+            var fields = Next().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            return fields.Length == count ? fields : throw Error($"需要 {count} 个字段。");
+        }
+        int Count(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n)
+            ? n : throw Error("数量或索引无效。");
+        float Coordinate(string value) =>
+            float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float f) && float.IsFinite(f)
+                ? f : throw Error("坐标或法线无效。");
 
-            var obj = new RawMeshObject { Id = id.Trim() };
-            for (int i = 0; i < nv; i++)
+        var result = new List<RawMeshObject>();
+        int objectCount = Count(Fields(1)[0]);
+        for (int index = 0; index < objectCount; index++)
+        {
+            number = index + 1;
+            id = "";
+            id = Next().Trim();
+            if (id.Length == 0) throw Error("对象名为空。");
+            var header = Fields(2);
+            int vertices = Count(header[0]), faces = Count(header[1]);
+            var obj = new RawMeshObject { Id = id };
+            for (int i = 0; i < vertices; i++)
             {
-                float[] v = ReadFloats(reader.ReadLine(), 3);
-                if (v.Length >= 3)
-                {
-                    obj.Vertices.Add(v);
-                }
+                var v = Fields(3);
+                obj.Vertices.Add(new[] { Coordinate(v[0]), Coordinate(v[1]), Coordinate(v[2]) });
             }
-            for (int i = 0; i < nf; i++)
+            for (int i = 0; i < faces; i++)
             {
-                int[] f = ReadInts(reader.ReadLine(), 3);
-                if (f.Length >= 3)
-                {
-                    obj.Faces.Add(new[] { f[0] - 1, f[1] - 1, f[2] - 1 }); // 1-based → 0-based
-                }
+                var f = Fields(3);
+                int a = Count(f[0]), b = Count(f[1]), c = Count(f[2]);
+                if (a < 1 || b < 1 || c < 1 || a > vertices || b > vertices || c > vertices)
+                    throw Error("三角面顶点索引越界。");
+                obj.Faces.Add(new[] { a - 1, b - 1, c - 1 });
             }
-            for (int i = 0; i < nf; i++)
+            for (int i = 0; i < faces; i++)
             {
-                float[] n = ReadFloats(reader.ReadLine(), 3);
-                if (n.Length >= 3)
-                {
-                    obj.Normals.Add(n);
-                }
+                var n = Fields(3);
+                float x = Coordinate(n[0]), y = Coordinate(n[1]), z = Coordinate(n[2]);
+                if (retainNormals) obj.Normals.Add(new[] { x, y, z });
             }
             result.Add(obj);
         }
-
-        // Optional trailer keeps existing mesh files and older readers compatible.
-        // It belongs to this exact mesh snapshot, not the first app invocation.
-        string? trailer = reader.ReadLine();
-        if (trailer != null && trailer.StartsWith("RDVIEW ", StringComparison.Ordinal))
+        bool hasView = false;
+        while (reader.ReadLine() is string trailer)
+        {
+            line++;
+            if (string.IsNullOrWhiteSpace(trailer)) continue;
+            if (hasView || !trailer.StartsWith("RDVIEW ", StringComparison.Ordinal))
+                throw Error("对象计数不匹配或尾部数据异常。");
             activeView = OrthographicViews.FromMaxViewport(trailer.Substring(7));
+            hasView = true;
+        }
         return result;
-    }
-
-    private static float[] ReadFloats(string? line, int count)
-    {
-        if (string.IsNullOrWhiteSpace(line))
-        {
-            return Array.Empty<float>();
-        }
-        string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var vals = new float[Math.Min(count, parts.Length)];
-        for (int i = 0; i < vals.Length; i++)
-        {
-            float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out vals[i]);
-        }
-        return vals;
-    }
-
-    private static int[] ReadInts(string? line, int count)
-    {
-        if (string.IsNullOrWhiteSpace(line))
-        {
-            return Array.Empty<int>();
-        }
-        string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var vals = new int[Math.Min(count, parts.Length)];
-        for (int i = 0; i < vals.Length; i++)
-        {
-            int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out vals[i]);
-        }
-        return vals;
     }
 }

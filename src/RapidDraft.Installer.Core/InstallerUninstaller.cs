@@ -39,7 +39,7 @@ public static class InstallerUninstaller
     {
         foreach (var record in manifest.Installations)
             RemoveOwnedFiles(record, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
-        File.Delete(ManifestStore.ManifestPath);
+        if (File.Exists(ManifestStore.ManifestPath)) File.Delete(ManifestStore.ManifestPath);
     }
 
     public static void RemoveOwnedFiles(InstalledVersionRecord record, string localAppData)

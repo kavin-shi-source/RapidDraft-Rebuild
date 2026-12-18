@@ -71,7 +71,10 @@ public class ManifestStoreTests : IDisposable
                     }
                 }
             };
-            InstallerUninstaller.Uninstall(manifest);
+            manifest.Installations[0].Sha256[file] = InstallerCore.Hash(file);
+            ManifestStore.Save(manifest);
+            InstallerUninstaller.Uninstall(ManifestStore.Load()!);
+            Assert.False(File.Exists(ManifestStore.ManifestPath));
 
             Assert.False(File.Exists(file));
             Assert.False(Directory.Exists(scriptsDir));

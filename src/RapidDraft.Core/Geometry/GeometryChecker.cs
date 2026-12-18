@@ -8,6 +8,11 @@ public sealed record GeometryCheckIssue(string Id, string Category, string Descr
 /// <summary>几何检查：检测开放路径（首尾接近但未闭合）与退化轮廓。</summary>
 public static class GeometryChecker
 {
+    public static bool CanClose(RenderPolyline path, float tolerance) =>
+        !path.Closed && path.Curve == null && path.Points.Count >= 4 &&
+        Distance(path.Points[0], path.Points[^1]) <= tolerance &&
+        path.Points.SkipLast(1).Distinct().Take(3).Count() == 3;
+
     public static List<GeometryCheckIssue> Inspect(IReadOnlyList<RenderPolyline> polylines, float closeTolerance = 1f)
     {
         var issues = new List<GeometryCheckIssue>();
@@ -18,9 +23,11 @@ public static class GeometryChecker
                 issues.Add(new GeometryCheckIssue(p.ObjectId, "退化", "轮廓点数不足，无法绘制。", false, p.ObjectId));
                 continue;
             }
-            if (!p.Closed && Distance(p.Points[0], p.Points[^1]) < closeTolerance)
+            if (!p.Closed && Distance(p.Points[0], p.Points[^1]) <= closeTolerance)
             {
-                issues.Add(new GeometryCheckIssue(p.ObjectId, "开放路径", "首尾点距离小于容差但未闭合，可确认闭合。", true, p.ObjectId));
+                bool repairable = CanClose(p, closeTolerance);
+                issues.Add(new GeometryCheckIssue(p.ObjectId, "开放路径",
+                    repairable ? "首尾接近，可确认闭合。" : "首尾接近，请手工复核。", repairable, p.ObjectId));
             }
         }
         return issues;

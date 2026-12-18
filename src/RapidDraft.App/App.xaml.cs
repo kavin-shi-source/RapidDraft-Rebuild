@@ -153,7 +153,7 @@ public partial class App : Application
             TraceStartup("Reading mesh: " + path);
             window.SetImportStatus("正在读取 Max 网格…");
             var input=await Task.Run(()=>{
-                var meshes=RawMeshReader.Read(path,out string? view);
+                var meshes=RawMeshReader.Read(path, out string? view, retainNormals: false);
                 return (Meshes:meshes,View:view);
             },token);
             if(input.Meshes.Count==0||!input.Meshes.Any(obj=>obj.Faces.Count>0))

@@ -123,66 +123,32 @@ public static class HatchFill
         float scale,
         float phase)
     {
-        int n = dashes.Count;
-        float total = 0f;
-        foreach (float d in dashes)
-        {
-            total += Math.Abs(d);
-        }
-        if (n == 0 || total <= 1e-9f)
-        {
-            result.Add(new HatchSegment(At(o, dir, t0), At(o, dir, t1)));
-            return;
-        }
+        double period = dashes.Sum(d => Math.Abs((double)d) * scale);
+        if (!(period > 0) || !double.IsFinite(period) || !float.IsFinite(phase))
+            throw new InvalidDataException("填充虚线周期无效。");
+        double first = Math.Floor(((double)t0 - phase) / period);
+        double last = Math.Floor(((double)t1 - phase) / period);
+        if (!double.IsFinite(first) || !double.IsFinite(last) || Math.Abs(first) > 9e15 ||
+            (last - first + 1) * dashes.Count > 1_000_000)
+            throw new InvalidDataException("填充虚线过于密集。");
 
-        float period = total * scale;
-        float cur = t0;
-        int guard = 0;
-        while (cur < t1 && guard++ < 1_000_000)
+        for (long cycle = (long)first; cycle <= last; cycle++)
         {
-            float rel = ((cur - phase) % period + period) % period;
-
-            // 找到 rel 落在哪个 dash
-            float acc = 0f;
-            int idx = 0;
-            for (int i = 0; i < n; i++)
+            double cursor = phase + cycle * period;
+            foreach (float dash in dashes)
             {
-                float len = Math.Abs(dashes[i]) * scale;
-                if (rel < acc + len)
+                double end = cursor + Math.Abs((double)dash) * scale;
+                // A PAT dot consumes no length. Clip its visible mark to this material interval.
+                if (dash >= 0 && cursor < t1 && (dash == 0 ? cursor >= t0 : end > t0))
                 {
-                    idx = i;
-                    break;
+                    float a = (float)Math.Max(cursor, t0);
+                    float b = (float)Math.Min(dash == 0 ? cursor + 0.02 * scale : end, t1);
+                    if (b > a) result.Add(new HatchSegment(At(o, dir, a), At(o, dir, b)));
+                    if (result.Count > 500000) throw new InvalidDataException("填充线段过多，请增大间距。");
                 }
-                acc += len;
-                idx = i;
+                cursor = end;
             }
-
-            bool drawing = dashes[idx] >= 0f;
-            float dashLen = Math.Abs(dashes[idx]) * scale;
-            if (dashLen <= 1e-9f)
-            {
-                // 0 长度虚线（点）：画成极短线段保留点，前进一小步避免死循环
-                if (drawing)
-                {
-                    float dotEnd = Math.Min(cur + 0.02f * scale, t1);
-                    result.Add(new HatchSegment(At(o, dir, cur), At(o, dir, dotEnd)));
-                }
-                cur += 1e-4f;
-                continue;
-            }
-
-            float remain = dashLen - (rel - acc);
-            float segEnd = Math.Min(cur + remain, t1);
-            if (drawing && segEnd > cur)
-            {
-                result.Add(new HatchSegment(At(o, dir, cur), At(o, dir, segEnd)));
-            }
-            float next=cur+remain;
-            if(next<=cur)throw new InvalidDataException("填充虚线间距低于可用精度。");
-            cur=next;
-            if(result.Count>500000)throw new InvalidDataException("填充线段过多，请增大间距。");
         }
-        if(cur<t1)throw new InvalidDataException("填充虚线过于密集。");
     }
 
     private static float Dot(PointF a, PointF b) => a.X * b.X + a.Y * b.Y;

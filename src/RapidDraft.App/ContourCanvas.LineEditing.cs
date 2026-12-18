@@ -78,10 +78,8 @@ public partial class ContourCanvas
         var repairs=new List<RenderPolyline>();
         foreach(var path in paths)
         {
-            if(path.Closed||path.Curve!=null||path.Points.Count<4||
-                Distance(path.Points[0],path.Points[^1])>tolerance)continue;
+            if (!GeometryChecker.CanClose(path, tolerance)) continue;
             var copy=path.Clone();copy.Points.RemoveAt(copy.Points.Count-1);
-            if(copy.Points.Distinct().Count()<3)continue;
             copy.Closed=true;repairs.Add(copy);
         }
         if(repairs.Count==0)return 0;

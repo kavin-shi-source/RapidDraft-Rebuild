@@ -131,4 +131,23 @@ public class OrthographicViewTests
         Vertices = { new float[] { x, 0, 0 }, new float[] { x, 100, 0 }, new float[] { x, 100, 50 }, new float[] { x, 0, 50 } },
         Faces = { new[] { 0, 1, 2 }, new[] { 0, 2, 3 } }
     };
+
+    [Theory]
+    [InlineData("NaN 0 0\n1 2 3\n0 0 1")]
+    [InlineData("1 2\n1 2 3\n0 0 1")]
+    [InlineData("0 0 1\n1 2 4\n0 0 1")]
+    [InlineData("0 0 1\n1 2 3")]
+    [InlineData("0 0 1\n1 2 3\n0 0 1\nextra")]
+    public void MeshRejectsDamagedSecondObject(string tail)
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "2\nempty\n0 0\nbroken\n3 1\n0 0 0\n0 1 0\n" + tail);
+            var error = Assert.Throws<InvalidDataException>(() => RawMeshReader.Read(path));
+            Assert.Contains("broken", error.Message);
+            Assert.Contains("行", error.Message);
+        }
+        finally { File.Delete(path); }
+    }
 }

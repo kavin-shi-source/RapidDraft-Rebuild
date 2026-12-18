@@ -592,7 +592,7 @@ public partial class ContourCanvas : Grid
 
     private void DrawGrid(SKCanvas canvas)
     {
-        if (!_gridVisible || _bounds.IsEmpty)
+        if (!_gridVisible || _bounds.IsEmpty || !float.IsFinite(_zoom) || _zoom <= 0)
         {
             return;
         }
@@ -603,14 +603,15 @@ public partial class ContourCanvas : Grid
             StrokeWidth = 1f / _zoom,
             IsAntialias = false
         };
-        for (float x = MathF.Floor(_bounds.Left / spacing) * spacing; x <= _bounds.Right; x += spacing)
-        {
-            canvas.DrawLine(x, _bounds.Top, x, _bounds.Bottom, paint);
-        }
-        for (float y = MathF.Floor(_bounds.Top / spacing) * spacing; y <= _bounds.Bottom; y += spacing)
-        {
-            canvas.DrawLine(_bounds.Left, y, _bounds.Right, y, paint);
-        }
+        double left = Math.Max(_bounds.Left, -(double)_panX / _zoom);
+        double right = Math.Min(_bounds.Right, (ActualWidth - _panX) / _zoom);
+        double top = Math.Max(_bounds.Top, (_panY - ActualHeight) / _zoom);
+        double bottom = Math.Min(_bounds.Bottom, (double)_panY / _zoom);
+        if (left > right || top > bottom) return;
+        foreach (float x in GridPositions.Visible(left, right, spacing))
+            canvas.DrawLine(x, (float)top, x, (float)bottom, paint);
+        foreach (float y in GridPositions.Visible(top, bottom, spacing))
+            canvas.DrawLine((float)left, y, (float)right, y, paint);
     }
 
     private void DrawColorPlans(SKCanvas canvas)

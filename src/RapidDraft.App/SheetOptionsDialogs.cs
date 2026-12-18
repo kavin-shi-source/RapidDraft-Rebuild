@@ -8,7 +8,7 @@ internal sealed class FrameOptionsDialog : Window
 {
     public FrameItem Frame { get; private set; } = new();
     public bool SelectedOnly { get; private set; }
-    public float Margin { get; private set; }
+    public float ModelMarginMm { get; private set; }
     public FrameOptionsDialog(bool hasSelection)
     {
         Title="图框与标题栏";Width=420;SizeToContent=SizeToContent.Height;ResizeMode=ResizeMode.NoResize;
@@ -29,7 +29,7 @@ internal sealed class FrameOptionsDialog : Window
             {MessageBox.Show(this,"请输入有效正边距。",Title);return false;}
             Frame=new FrameItem{Structured=true,Title=project.Text.Trim(),DrawingName=drawing.Text.Trim(),
                 SheetNumber=number.Text.Trim(),ScaleNote=scale.Text.Trim(),Designer=designer.Text.Trim(),Date=date.Text.Trim()};
-            SelectedOnly=selected.IsChecked==true;Margin=m;return true;
+            SelectedOnly=selected.IsChecked==true;ModelMarginMm=m;return true;
         });
         Content=panel;
     }
